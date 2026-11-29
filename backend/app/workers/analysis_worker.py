@@ -29,6 +29,7 @@ def warm_models():
 
 
 def run(factory=SessionLocal, processor=None, prepare=warm_models, stop=None):
+    settings.require_service_role("worker")
     stop = stop or threading.Event()
     worker_id = str(uuid.uuid4())
     state = {"job": None, "started": 0.0, "last_renewal": time.monotonic(), "ready": False}

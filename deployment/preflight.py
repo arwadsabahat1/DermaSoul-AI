@@ -18,7 +18,7 @@ def digest_file(path):
     return digest.hexdigest()
 
 
-def check_configuration(values, api_values, worker_values):
+def _configuration_checks(values):
     checks = []
     def check(name, passed, explanation):
         checks.append({"check": name, "status": "passed" if passed else "failed", "explanation": explanation})
@@ -55,23 +55,30 @@ def check_configuration(values, api_values, worker_values):
         db = urlsplit(url)
         db.port
         local_db = db.hostname in {"localhost", "127.0.0.1", "::1"}
-        tls = parse_qs(db.query).get("sslmode", [""])[0] == "verify-full"
+        parameters = parse_qs(db.query, keep_blank_values=True)
+        tls = parameters.get("sslmode") == ["verify-full"]
+        overrides = set(parameters) & {"host", "hostaddr", "port", "dbname", "user", "password", "service"}
         check("postgresql_runtime_identity", db.scheme in {"postgresql", "postgresql+psycopg2"}
             and bool(db.hostname and db.username and db.path.strip("/"))
-            and db.username not in {"postgres", "root"} and "REPLACE" not in url.upper(),
+            and db.username not in {"postgres", "root"} and "REPLACE" not in url.upper() and not overrides,
             "Use a dedicated runtime role; verify its actual privileges on the host separately.")
-        check("remote_database_verified_tls", local_db or tls,
+        check("remote_database_verified_tls", (local_db or tls) and not overrides,
             "Use loopback for a colocated database or verified TLS for a remote connection.")
     except ValueError:
         check("database_url", False, "Supply a valid PostgreSQL connection string.")
-    api = values | api_values
-    worker = values | worker_values
-    check("database_deadlines", all(positive(config.get(field)) for config in (api, worker)
+    check("database_deadlines", all(positive(values.get(field))
         for field in ("DB_STATEMENT_TIMEOUT_MS", "DB_LOCK_TIMEOUT_MS")), "Both processes need bounded statement and lock waits.")
-    check("api_idle_transaction_deadline", positive(api.get("DB_IDLE_TRANSACTION_TIMEOUT_MS")),
-        "Set the API idle-transaction deadline in the API-specific environment.")
-    check("worker_idle_transaction_policy", str(worker.get("DB_IDLE_TRANSACTION_TIMEOUT_MS")) == "0",
-        "Keep the worker's existing long-inference transaction policy separate from the API.")
+    limits = {"DB_STATEMENT_TIMEOUT_MS": (1, 300000), "DB_LOCK_TIMEOUT_MS": (1, 60000),
+        "DB_POOL_SIZE": (1, 20), "DB_MAX_OVERFLOW": (0, 20), "DB_POOL_TIMEOUT_SECONDS": (1, 60)}
+    defaults = {"DB_POOL_SIZE": "5", "DB_MAX_OVERFLOW": "10", "DB_POOL_TIMEOUT_SECONDS": "30"}
+    try:
+        bounded = all(low <= int(values.get(field, defaults.get(field))) <= high
+                      for field, (low, high) in limits.items())
+        ordered = int(values.get("DB_LOCK_TIMEOUT_MS")) < int(values.get("DB_STATEMENT_TIMEOUT_MS"))
+    except (ValueError, TypeError):
+        bounded = ordered = False
+    check("bounded_database_settings", bounded and ordered,
+        "Use supported pool limits and a lock deadline shorter than the statement deadline.")
     check("initial_analysis_concurrency", str(values.get("ANALYSIS_MAX_CONCURRENT")) == "1",
         "Begin with one concurrent analysis; raise only after measuring the selected host.")
     enabled = str(values.get("SMTP_ENABLED", "")).lower() in {"true", "1", "yes"}
@@ -82,6 +89,30 @@ def check_configuration(values, api_values, worker_values):
     client = values.get("GOOGLE_CLIENT_ID", "") or ""
     check("google_client_configured", client.endswith(".apps.googleusercontent.com") and "REPLACE" not in client.upper(),
         "Provide the public client ID and authorize the final origin in Google Cloud.")
+    return checks
+
+
+def check_configuration(values, api_values, worker_values):
+    # Validate the effective values of each service, including overrides of shared secrets/origins.
+    checks = _configuration_checks(values)
+    for role, overrides in (("api", api_values), ("worker", worker_values)):
+        effective = values | overrides
+        checks.extend({**row, "check": role + "_" + row["check"]}
+                      for row in _configuration_checks(effective))
+        checks.append({"check": role + "_service_role", "status": "passed" if effective.get("SERVICE_ROLE") == role else "failed",
+            "explanation": "Each service must explicitly select its own environment role."})
+        allowed = {"SERVICE_ROLE", "DB_IDLE_TRANSACTION_TIMEOUT_MS", "DB_STATEMENT_TIMEOUT_MS",
+                   "DB_LOCK_TIMEOUT_MS", "DB_POOL_SIZE", "DB_MAX_OVERFLOW", "DB_POOL_TIMEOUT_SECONDS"}
+        checks.append({"check": role + "_override_scope", "status": "passed" if set(overrides) <= allowed else "failed",
+            "explanation": "Keep shared credentials, origins and application settings in the common production file."})
+        try:
+            deadline = int(effective.get("DB_IDLE_TRANSACTION_TIMEOUT_MS", 0))
+            valid = 1 <= deadline <= 3600000 if role == "api" else deadline == 0
+        except (ValueError, TypeError):
+            valid = False
+        checks.append({"check": "api_idle_transaction_deadline" if role == "api" else "worker_idle_transaction_policy",
+            "status": "passed" if valid else "failed",
+            "explanation": "Bound API idle transactions; keep the worker inference transaction policy separate."})
     return checks
 
 

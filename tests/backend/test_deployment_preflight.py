@@ -21,8 +21,8 @@ class DeploymentPreflightTests(unittest.TestCase):
             SMTP_ENABLED="true", SMTP_USE_TLS="true", SMTP_HOST="mail.example.org", SMTP_USERNAME="synthetic",
             SMTP_PASSWORD="DO_NOT_PRINT_THIS_PASSWORD", SMTP_FROM_EMAIL="synthetic@example.org",
             GOOGLE_CLIENT_ID="synthetic.apps.googleusercontent.com")
-        self.api = {"DB_IDLE_TRANSACTION_TIMEOUT_MS": "60000"}
-        self.worker = {"DB_IDLE_TRANSACTION_TIMEOUT_MS": "0"}
+        self.api = {"SERVICE_ROLE": "api", "DB_IDLE_TRANSACTION_TIMEOUT_MS": "60000"}
+        self.worker = {"SERVICE_ROLE": "worker", "DB_IDLE_TRANSACTION_TIMEOUT_MS": "0"}
 
     def checks(self, **changes):
         return {row["check"]: row for row in check_configuration(self.values | changes, self.api, self.worker)}
@@ -48,12 +48,42 @@ class DeploymentPreflightTests(unittest.TestCase):
         self.assertEqual(self.checks(DATABASE_URL="postgresql://postgres@localhost/demo")["postgresql_runtime_identity"]["status"], "failed")
         self.assertEqual(self.checks(DATABASE_URL="postgresql://runtime@db.example.org/demo?sslmode=require")["remote_database_verified_tls"]["status"], "failed")
         self.assertEqual(self.checks(DATABASE_URL="postgresql://runtime@db.example.org/demo?sslmode=verify-full")["remote_database_verified_tls"]["status"], "passed")
+        for url in ("postgresql://runtime@localhost/demo?host=db.example.org&sslmode=disable",
+                    "postgresql://runtime@db.example.org/demo?sslmode=verify-full&sslmode=disable"):
+            self.assertEqual(self.checks(DATABASE_URL=url)["remote_database_verified_tls"]["status"], "failed")
 
     def test_disabled_email_cannot_pass_registration_readiness(self):
         self.assertEqual(self.checks(SMTP_ENABLED="false")["transactional_email_configured"]["status"], "failed")
 
     def test_missing_database_deadlines_are_refused(self):
         self.assertEqual(self.checks(DB_STATEMENT_TIMEOUT_MS="0")["database_deadlines"]["status"], "failed")
+
+    def test_service_overrides_cannot_bypass_shared_security_checks(self):
+        for role in ("api", "worker"):
+            for field, value, check in (("ENVIRONMENT", "development", "production_environment"),
+                    ("JWT_SECRET_KEY", "short", "nonexample_session_secret"),
+                    ("DATABASE_URL", "postgresql://postgres@localhost/demo", "postgresql_runtime_identity"),
+                    ("BACKEND_CORS_ORIGINS", "*", "explicit_cors"),
+                    ("PUBLIC_BASE_URL", "http://app.example.org", "public_https_origins"),
+                    ("SMTP_USE_TLS", "false", "transactional_email_configured"),
+                    ("DB_STATEMENT_TIMEOUT_MS", "0", "database_deadlines")):
+                with self.subTest(role=role, field=field):
+                    api, worker = dict(self.api), dict(self.worker)
+                    (api if role == "api" else worker)[field] = value
+                    results = {row["check"]: row["status"] for row in check_configuration(self.values, api, worker)}
+                    self.assertEqual(results[role + "_" + check], "failed")
+
+    def test_swapped_service_files_and_out_of_range_deadlines_fail(self):
+        checks = check_configuration(self.values, self.worker, self.api)
+        self.assertTrue(any(row["status"] == "failed" for row in checks))
+        for value in ("-1", "300001", "not-a-number"):
+            self.assertEqual(self.checks(DB_STATEMENT_TIMEOUT_MS=value)["bounded_database_settings"]["status"], "failed")
+        self.assertEqual(self.checks(DB_LOCK_TIMEOUT_MS="15000")["bounded_database_settings"]["status"], "failed")
+
+    def test_even_valid_separate_credentials_cannot_split_api_and_worker_databases(self):
+        checks = check_configuration(self.values, self.api,
+            self.worker | {"DATABASE_URL": "postgresql://runtime:synthetic@127.0.0.1/other"})
+        self.assertEqual(next(row for row in checks if row["check"] == "worker_override_scope")["status"], "failed")
 
     def test_assets_under_public_web_root_are_refused(self):
         with tempfile.TemporaryDirectory() as directory:

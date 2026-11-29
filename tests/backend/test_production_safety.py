@@ -20,6 +20,7 @@ def production(**overrides):
     values = dict(DATABASE_URL="postgresql://synthetic@localhost/test",
         JWT_SECRET_KEY="synthetic-test-secret-never-production-123456", ENVIRONMENT="production",
         FRONTEND_BASE_URL="https://app.example.org", BACKEND_CORS_ORIGINS="https://app.example.org",
+        PUBLIC_BASE_URL="https://app.example.org", DB_IDLE_TRANSACTION_TIMEOUT_MS=60000,
         DB_STATEMENT_TIMEOUT_MS=15000, DB_LOCK_TIMEOUT_MS=3000)
     return Settings(_env_file=None, **(values | overrides))
 
@@ -57,7 +58,7 @@ class ProductionConfigurationTests(unittest.TestCase):
         self.assertEqual(engine_options(config), {"connect_args": {"check_same_thread": False}})
 
     def test_worker_can_keep_idle_transaction_deadline_disabled_during_inference(self):
-        config = production(DB_IDLE_TRANSACTION_TIMEOUT_MS=0)
+        config = production(SERVICE_ROLE="worker", DB_IDLE_TRANSACTION_TIMEOUT_MS=0)
         self.assertIn("idle_in_transaction_session_timeout=0", engine_options(config)["connect_args"]["options"])
 
 
@@ -135,6 +136,30 @@ class ProxyTrustTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("DERMASOUL_TEST_POSTGRES"), "Disposable PostgreSQL required")
 class DatabaseDeadlineTests(unittest.TestCase):
+    def make_engine(self, **overrides):
+        values = production().model_dump() | {"DATABASE_URL": os.environ["DERMASOUL_TEST_POSTGRES"]} | overrides
+        config = Settings(_env_file=None, **values)
+        engine = create_engine(config.DATABASE_URL, **engine_options(config), hide_parameters=True)
+        self.addCleanup(engine.dispose)
+        return engine
+
+    def test_real_api_and_worker_connections_apply_different_idle_policies(self):
+        for overrides, expected in (({}, "1min"), ({"SERVICE_ROLE": "worker", "DB_IDLE_TRANSACTION_TIMEOUT_MS": 0}, "0")):
+            with self.subTest(expected=expected):
+                engine = self.make_engine(**overrides)
+                with engine.connect() as connection:
+                    self.assertEqual(connection.scalar(text("SHOW idle_in_transaction_session_timeout")), expected)
+
+    def test_real_lock_wait_expires_and_waiting_connection_remains_usable(self):
+        engine = self.make_engine(DB_STATEMENT_TIMEOUT_MS=1000, DB_LOCK_TIMEOUT_MS=100)
+        with engine.connect() as owner, engine.connect() as waiter:
+            owner.execute(text("SELECT pg_advisory_xact_lock(743910628)"))
+            with self.assertRaises(DBAPIError):
+                waiter.execute(text("SELECT pg_advisory_xact_lock(743910628)"))
+            waiter.rollback()
+            self.assertEqual(waiter.scalar(text("SELECT 1")), 1)
+            owner.rollback()
+
     def test_real_postgresql_applies_deadlines_and_cancels_slow_query(self):
         values = production().model_dump() | {"DATABASE_URL":os.environ["DERMASOUL_TEST_POSTGRES"],
             "DB_STATEMENT_TIMEOUT_MS":150, "DB_LOCK_TIMEOUT_MS":100}

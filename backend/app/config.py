@@ -1,22 +1,24 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, field_validator, model_validator
-from typing import List
+from pydantic import Field, ValidationError, field_validator, model_validator
+from typing import List, Literal
 import os
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 
 # Get the app directory
 APP_DIR = Path(__file__).parent
 BACKEND_ROOT = APP_DIR.parent
+LOCAL_ENVIRONMENTS = {"development", "local", "test", "testing"}
 
 
 class Settings(BaseSettings):
-    # Read backend/.env wherever the server is started from (not only from the backend folder).
-    model_config = SettingsConfigDict(env_file=str(BACKEND_ROOT / ".env"), extra="ignore")
+    # Hosted services receive explicit environment variables, never a repository .env fallback.
+    model_config = SettingsConfigDict(env_file=None, extra="ignore", hide_input_in_errors=True)
 
     APP_NAME: str = "DermaSoul AI"
     APP_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "development"
+    SERVICE_ROLE: Literal["api", "worker"] = "api"
 
     DATABASE_URL: str
     DB_POOL_SIZE: int = Field(default=5, ge=1, le=20)
@@ -95,7 +97,11 @@ class Settings(BaseSettings):
 
     @property
     def session_cookie_secure(self) -> bool:
-        return self.ENVIRONMENT.lower() not in {"development", "local", "test", "testing"}
+        return self.ENVIRONMENT not in LOCAL_ENVIRONMENTS
+
+    def require_service_role(self, expected: str) -> None:
+        if self.session_cookie_secure and self.SERVICE_ROLE != expected:
+            raise RuntimeError("The production service requires its own role-specific environment.")
 
     @property
     def session_cookie_name(self) -> str:
@@ -108,8 +114,14 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_session_environment(self):
         if self.session_cookie_secure:
-            if not self.FRONTEND_BASE_URL.startswith("https://"):
-                raise ValueError("Production sessions require an HTTPS frontend origin.")
+            for origin in (self.FRONTEND_BASE_URL, self.PUBLIC_BASE_URL):
+                parts = urlsplit(origin)
+                if (parts.scheme != "https" or not parts.hostname or "*" in parts.hostname
+                        or "YOUR_DOMAIN" in parts.hostname.upper() or parts.username or parts.password
+                        or parts.query or parts.fragment or parts.path not in {"", "/"}):
+                    raise ValueError("Production sessions require explicit HTTPS public origins.")
+            if self.FRONTEND_BASE_URL != self.PUBLIC_BASE_URL.rstrip("/"):
+                raise ValueError("Production serves the frontend and API on the same public origin.")
             if len(self.JWT_SECRET_KEY.encode()) < 32:
                 raise ValueError("Production authentication requires a secret of at least 32 bytes.")
             if (self.JWT_SECRET_KEY.upper().startswith("REPLACE_")
@@ -117,10 +129,29 @@ class Settings(BaseSettings):
                 raise ValueError("Replace example authentication secrets before production startup.")
             if not self.DATABASE_URL.startswith(("postgresql://", "postgresql+psycopg2://")):
                 raise ValueError("Production requires PostgreSQL.")
+            database = urlsplit(self.DATABASE_URL)
+            database.port  # Reject malformed ports without attempting a connection.
+            parameters = parse_qs(database.query, keep_blank_values=True)
+            if not database.hostname or not database.username or not database.path.strip("/"):
+                raise ValueError("Production requires a complete PostgreSQL connection.")
+            if "REPLACE" in self.DATABASE_URL.upper():
+                raise ValueError("Replace example database credentials before production startup.")
+            if set(parameters) & {"host", "hostaddr", "port", "dbname", "user", "password", "service"}:
+                raise ValueError("Keep database identity and routing in the connection URL, not query overrides.")
+            if (database.hostname not in {"localhost", "127.0.0.1", "::1"}
+                    and parameters.get("sslmode") != ["verify-full"]):
+                raise ValueError("Remote production databases require verified TLS.")
             if self.DB_STATEMENT_TIMEOUT_MS == 0 or self.DB_LOCK_TIMEOUT_MS == 0:
                 raise ValueError("Production requires database statement and lock deadlines.")
+            if self.DB_LOCK_TIMEOUT_MS >= self.DB_STATEMENT_TIMEOUT_MS:
+                raise ValueError("The database lock deadline must be shorter than its statement deadline.")
+            if self.SERVICE_ROLE == "api" and self.DB_IDLE_TRANSACTION_TIMEOUT_MS == 0:
+                raise ValueError("The production API requires an idle-transaction deadline.")
+            if self.SERVICE_ROLE == "worker" and self.DB_IDLE_TRANSACTION_TIMEOUT_MS != 0:
+                raise ValueError("Keep the worker idle-transaction deadline disabled during inference.")
             for origin in self.cors_origins:
                 parts = urlsplit(origin)
+                parts.port
                 if (parts.scheme != "https" or not parts.hostname or "*" in parts.hostname or parts.username or parts.password
                         or parts.query or parts.fragment or parts.path not in {"", "/"}):
                     raise ValueError("Production CORS origins must be explicit HTTPS origins.")
@@ -130,10 +161,19 @@ class Settings(BaseSettings):
                 raise ValueError("Production SMTP requires TLS.")
         return self
 
+    @field_validator("ENVIRONMENT", mode="before")
+    @classmethod
+    def validate_environment(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in LOCAL_ENVIRONMENTS | {"production", "staging"}:
+            raise ValueError("Use a recognised development, test, staging or production environment.")
+        return value
+
     @field_validator("FRONTEND_BASE_URL")
     @classmethod
     def validate_frontend_origin(cls, value: str) -> str:
         parts = urlsplit(value)
+        parts.port
         if (parts.scheme not in {"http", "https"} or not parts.hostname
                 or parts.username or parts.password or parts.query or parts.fragment
                 or parts.path not in {"", "/"}):
@@ -145,6 +185,22 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> List[str]:
         return [origin.strip() for origin in self.BACKEND_CORS_ORIGINS.split(",")]
+
+
+def load_settings() -> Settings:
+    environment = os.environ.get("ENVIRONMENT", "development").strip().lower()
+    try:
+        if environment not in LOCAL_ENVIRONMENTS:
+            return Settings(_env_file=None)
+        # Keep the existing local developer experience independent of the working directory.
+        configuration = Settings(_env_file=str(BACKEND_ROOT / ".env"))
+        if configuration.session_cookie_secure:
+            raise ValueError("Hosted settings must be supplied explicitly by the service environment.")
+        return configuration
+    except (ValidationError, ValueError):
+        # Startup tracebacks must not print database URLs or SMTP/session secrets.
+        raise RuntimeError("Application configuration is invalid. Check the private service environment; "
+                           "production must supply all required values explicitly.") from None
 
 
 def _configure_huggingface_env() -> None:
@@ -172,6 +228,6 @@ def _resolve_backend_paths() -> None:
             setattr(settings, name, str((BACKEND_ROOT / value).resolve()))
 
 
-settings = Settings()
+settings = load_settings()
 _resolve_backend_paths()
 _configure_huggingface_env()

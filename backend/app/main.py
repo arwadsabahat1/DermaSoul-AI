@@ -59,6 +59,7 @@ configure_error_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings.require_service_role("api")
     require_runtime_schema(engine, Base.metadata)
     ensure_upload_directory()
     if settings.NLP_ENTITY_WARMUP_ON_START and settings.NLP_ENTITY_MODEL:
