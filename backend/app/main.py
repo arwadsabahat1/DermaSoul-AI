@@ -30,6 +30,7 @@ from app.middleware.private_responses import PrivateResponsesMiddleware
 from app.services.privacy_logging import PrivacyFormatter
 from app.services.model_registry import get_model_registry_snapshot
 from app.services.readiness_service import probe_queue_readiness
+from app.services.schema_readiness_service import require_runtime_schema
 
 
 LOG_FILE = Path(__file__).resolve().parent.parent / "logs" / "dermasoul.log"
@@ -58,7 +59,7 @@ configure_error_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    require_runtime_schema(engine, Base.metadata)
     ensure_upload_directory()
     if settings.NLP_ENTITY_WARMUP_ON_START and settings.NLP_ENTITY_MODEL:
         from app.services.nlp_entities_service import warmup_entity_ner_pipeline

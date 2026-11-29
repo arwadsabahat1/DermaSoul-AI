@@ -32,8 +32,8 @@ class RuntimeDatabasePermissionsTests(unittest.TestCase):
                 # Future owner-created tables must inherit the same grants.
                 connection.execute(text("CREATE TABLE future_release_probe (id integer)"))
             with engine.begin() as connection:
-                flags = connection.execute(text("SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication FROM pg_roles WHERE rolname=:role"), {"role": runtime}).one()
-                self.assertEqual(tuple(flags), (False, False, False, False))
+                flags = connection.execute(text("SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,rolinherit FROM pg_roles WHERE rolname=:role"), {"role": runtime}).one()
+                self.assertEqual(tuple(flags), (False, False, False, False, False, False))
                 connection.execute(text("SET LOCAL ROLE dermasoul_runtime"))
                 self.assertTrue(connection.scalar(text("SELECT has_table_privilege(current_user, 'future_release_probe', 'SELECT,INSERT,UPDATE,DELETE')")))
                 db = sessionmaker(bind=connection)()
@@ -53,6 +53,12 @@ class RuntimeDatabasePermissionsTests(unittest.TestCase):
                 with engine.begin() as connection:
                     connection.execute(text("SET LOCAL ROLE dermasoul_runtime"))
                     connection.execute(text("CREATE TABLE forbidden_runtime_ddl (id integer)"))
+            for statement in ("ALTER TABLE future_release_probe ADD COLUMN forbidden integer",
+                              "DROP TABLE future_release_probe", "TRUNCATE future_release_probe"):
+                with self.subTest(statement=statement), self.assertRaises(DBAPIError):
+                    with engine.begin() as connection:
+                        connection.execute(text("SET LOCAL ROLE dermasoul_runtime"))
+                        connection.execute(text(statement))
             with engine.begin() as connection:
                 connection.execute(text("SET LOCAL ROLE dermasoul_backup"))
                 self.assertTrue(connection.scalar(text("SELECT has_table_privilege(current_user, 'consultations', 'SELECT')")))

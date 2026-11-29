@@ -14,10 +14,10 @@ if (-not (Test-Path (Join-Path $Backend "venv\Scripts\python.exe"))) {
 }
 Push-Location -LiteralPath $Backend
 try {
-    & '.\venv\Scripts\python.exe' -B -m app.scripts.migrate_email_verification
-    if ($LASTEXITCODE -ne 0) { throw 'Email-verification migration failed; startup stopped.' }
-    & '.\venv\Scripts\python.exe' -B -m app.scripts.migrate_analysis_queue
-    if ($LASTEXITCODE -ne 0) { throw 'Analysis queue migration failed; startup stopped.' }
+    & '.\venv\Scripts\python.exe' -B -m app.scripts.check_runtime_database
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Database schema is not ready. Run app.scripts.run_release_migrations with a separate private migration-owner --env-file, then start again.'
+    }
 } finally { Pop-Location }
 Start-Process powershell -WindowStyle Hidden -WorkingDirectory $Backend -ArgumentList @(
     "-NoExit", "-Command",
