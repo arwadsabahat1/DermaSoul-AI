@@ -27,6 +27,10 @@ class RuntimeDatabasePermissionsTests(unittest.TestCase):
         try:
             with engine.begin() as connection:
                 Base.metadata.create_all(connection)
+                # Providers may remove PUBLIC's default database CONNECT grant.
+                database = connection.scalar(text("SELECT current_database()"))
+                quoted_database = connection.dialect.identifier_preparer.quote(database)
+                connection.execute(text("REVOKE CONNECT ON DATABASE " + quoted_database + " FROM PUBLIC"))
                 template = Path(__file__).resolve().parents[2] / "deployment/least-privilege.sql.example"
                 connection.exec_driver_sql(template.read_text(encoding="utf-8"))
                 # Future owner-created tables must inherit the same grants.
@@ -34,6 +38,8 @@ class RuntimeDatabasePermissionsTests(unittest.TestCase):
             with engine.begin() as connection:
                 flags = connection.execute(text("SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,rolinherit FROM pg_roles WHERE rolname=:role"), {"role": runtime}).one()
                 self.assertEqual(tuple(flags), (False, False, False, False, False, False))
+                self.assertTrue(connection.scalar(text("SELECT has_database_privilege(:role,current_database(),'CONNECT')"), {"role": runtime}))
+                self.assertTrue(connection.scalar(text("SELECT has_database_privilege(:role,current_database(),'CONNECT')"), {"role": backup}))
                 connection.execute(text("SET LOCAL ROLE dermasoul_runtime"))
                 self.assertTrue(connection.scalar(text("SELECT has_table_privilege(current_user, 'future_release_probe', 'SELECT,INSERT,UPDATE,DELETE')")))
                 db = sessionmaker(bind=connection)()

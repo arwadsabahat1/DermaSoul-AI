@@ -3,6 +3,12 @@
 -- Use a separate migration login (owner of application objects) for migrate_release. Do not use it for API/worker traffic.
 CREATE ROLE dermasoul_runtime LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 CREATE ROLE dermasoul_backup LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+-- Do not depend on a provider granting database CONNECT to PUBLIC.
+DO $$
+BEGIN
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO dermasoul_runtime, dermasoul_backup', current_database());
+END;
+$$;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO dermasoul_runtime, dermasoul_backup;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO dermasoul_runtime;
