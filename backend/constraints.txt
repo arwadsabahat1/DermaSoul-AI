@@ -39,7 +39,7 @@ networkx==3.6.1
 numpy==2.4.4
 opencv-python==4.13.0.92
 packaging==26.2
-passlib==1.7.4
+passlib==1.9.5
 pillow==13.0.0
 prompt-toolkit==3.0.52
 psycopg2-binary==2.9.12
