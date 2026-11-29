@@ -1,0 +1,47 @@
+{
+  "status": "Preparation only. No host configured or deployed.",
+  "read_only_preflight": {
+    "command": "backend/venv/bin/python -B deployment/preflight.py --env-file /etc/dermasoul/production.env --api-env /etc/dermasoul/api.env --worker-env /etc/dermasoul/worker.env --web-root /srv/dermasoul/current/frontend/dist",
+    "scope": "Checks explicit production configuration and private asset presence without connecting to the database, calling providers or importing inference libraries. Never prints secret values. Passing these checks does not verify hosted workflows or real-model capacity."
+  },
+  "model_provenance": {
+    "storage": "New assessments retain the exact B1/B3 checkpoint SHA-256, architecture, class labels and byte size in consultation_model_artifacts. Queue-result cleanup does not remove this record; assessment deletion cascades to it. Historical model identity is not invented.",
+    "migration": "The normal migrate_release command creates the new table additively and repeatably. Run release migrations with the migration-owner credential before starting the new worker. Existing model binaries are not replaced.",
+    "immutability": "Keep model files read-only and unchanged during a release. Hashing and deserialization use the same open file; replacement models require a new release and worker restart."
+  },
+  "hosting_option": "One Linux host or equivalent managed services: production static frontend, one API process, one separate analysis worker, PostgreSQL and private persistent uploads. The supplied nginx/systemd files are an option, not a requirement to use a VPS.",
+  "release_steps": [
+    "Require the Release gate check on the protected release branch in the repository host; local files cannot enable repository branch protection.",
+    "Create an immutable release from a clean reviewed commit; preserve the previous release, Python environment, built frontend, dependency lock files and model manifest. Do not release the current dirty working tree directly.",
+    "Configure the real domain, HTTPS certificate, explicit CORS origin, trusted proxy hop, production secrets and a least-privilege runtime database role. API must bind to loopback/private network, not expose a public bypass port.",
+    "Prepare private persistent uploads, model/cache directories, logs and public shared/frontend/assets. Do not put uploads, backups or environment files under the frontend web root.",
+    "Stop/quiet API and worker writes before the first offline paired database/uploads backup. Retain the separate backup key and JWT secret securely outside the release directory.",
+    "From the new release backend, run python -B -m app.scripts.run_release_migrations --env-file /etc/dermasoul/migration.env with the separate private migration-owner configuration. Do not run setup_database during routine releases: it seeds/reindexes data.",
+    "Copy new hashed frontend assets into shared/frontend/assets without removing prior release assets; publish index.html only with the matching built release. Revalidate HTML/fonts; cache hashed assets immutably. Enable static compression and bypass all API caches.",
+    "Start API and worker with the corresponding production and role-specific environment files. Do not use Vite dev or uvicorn --reload in production. Install boot supervision only after verifying paths, ownership and host limits.",
+    "Before opening public access, verify nginx -t/systemd-analyze verify or the managed-platform equivalents, certificate/HTTPS, secure cookies, CORS/CSRF, spoofed forwarded headers, public/private cache headers, asset invalidation, restart after process crash and host reboot, and real Google/SMTP flows.",
+    "Run critical patient/doctor/admin journeys against isolated staging accounts and measure real-model capacity on the actual hosting machine before deciding user/job limits."
+  ],
+  "backup_commands": {
+    "environment": "Run from the project root with the matching backend virtual environment. Supply DATABASE_URL and DERMASOUL_BACKUP_KEY_B64 through a restricted environment/secret store; systemd EnvironmentFile settings are not automatically exported to an operator shell. For restore, DATABASE_URL must identify the NEW empty recovery database.",
+    "key": "Generate 32 random bytes, store their base64 value as DERMASOUL_BACKUP_KEY_B64 in an off-repository secret store; keep a recoverable off-host copy. Never use the JWT secret as the backup key.",
+    "create": "backend/venv/bin/python -B deployment/runtime_backup.py create --backup /private-backups/UNIQUE_TIMESTAMP.enc --uploads /srv/dermasoul/shared/uploads --pg-bin /usr/bin --maintenance-confirmed",
+    "verify": "backend/venv/bin/python -B deployment/runtime_backup.py verify --backup /private-backups/UNIQUE_TIMESTAMP.enc",
+    "restore": "Create a NEW empty PostgreSQL database named dermasoul_restore_<12 random hex characters>; set DATABASE_URL to it. Run backend/venv/bin/python -B deployment/runtime_backup.py restore --backup /private-backups/UNIQUE_TIMESTAMP.enc --uploads /private-recovery/NEW_DIRECTORY --pg-bin /usr/bin. Inspect and validate it before any application configuration switch.",
+    "limits": "Database and original uploads are included. Rebuildable thumbnails are excluded. Restoration intentionally clears old sessions and authentication challenges in the NEW recovery database so revoked tokens cannot be resurrected; clinical records remain preserved. Preserve model binaries, source/release artifacts, secrets and the backup key separately. The offline tool requires quiesced writers; use provider-coordinated snapshots/PITR if an online recovery target is later required. Restrict local backup directory ACLs, copy encrypted backups off-host, schedule them and alert on failures after selecting hosting."
+  },
+  "rollback": [
+    "Keep public access restricted while checking a failing release; do not repeatedly submit clinical mutations.",
+    "If only application code failed and the schema is compatible, stop services, switch to the previous immutable release and its environment/dependencies, restart and verify /health, /ready and critical journeys. Retain shared uploads/models and existing data.",
+    "Do not automatically reverse additive migrations or drop columns/tables. The rehearsal checks a legacy read projection, not an actual previous release binary; test that binary on staging before adopting it as the rollback target.",
+    "If data recovery is required, restore into a NEW empty recovery database and NEW upload directory, validate clinical counts, representative records, image hashes and access controls, then deliberately change the application connection/storage configuration. The restore tool invalidates old sessions/reset tokens. Restoring a snapshot loses changes after that snapshot, including password changes; review affected accounts and recovery/reset needs before reopening access. Agree recovery-point and recovery-time targets first."
+  ],
+  "monitoring": {
+    "liveness": "GET /health: restart on sustained process failure, not on optional model degradation.",
+    "readiness": "GET /ready: withdraw public traffic on database/worker unavailability; a readiness failure alone must not create an API restart loop.",
+    "alerts": "Add external uptime checks and host alerts for sustained 5xx, unavailable worker, oldest queued job/queue growth, failed email delivery, backup freshness/failure, disk free space and database connection saturation. Avoid logging bodies, cookies, authorization headers or query strings.",
+    "logs": "Application error file rotation exists (four files of up to 5 MB). Configure bounded journald and safe nginx access logs on the chosen host. The nginx template discards request error logs to avoid raw token-bearing URLs; use safe 5xx/status timings, backend privacy-filtered errors and service startup logs for monitoring. Redact sensitive request URLs before any external log collection.",
+    "retention": "No new deletion policy has been applied. Agree retention for medical records, photos, audit records, backups and operational logs before enabling automatic removal; existing short-lived authentication/queue cleanup remains unchanged."
+  },
+  "primary_references": ["https://uvicorn.dev/deployment/", "https://nginx.org/en/docs/http/ngx_http_headers_module.html"]
+}

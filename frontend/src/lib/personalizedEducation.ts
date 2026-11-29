@@ -1,5 +1,5 @@
 import type { ConsultationListItem, EducationArticleSummary } from "../types/models";
-import { slugifyConditionLabel } from "../constants/conditionsCatalog";
+import { conditionSlugForArticle, slugifyConditionLabel } from "../constants/conditionsCatalog";
 
 /**
  * Pick up to 3 library articles tailored to latest analysis + optional allergy hints.
@@ -17,12 +17,11 @@ export function pickPersonalizedArticles(
   }
 
   const slug = slugifyConditionLabel(latest.predicted_disease);
-  const bySlug = new Map(library.map((a) => [a.slug, a]));
 
   const chosen: EducationArticleSummary[] = [];
   const chosenSlugs = new Set<string>();
 
-  const primary = bySlug.get(slug);
+  const primary = library.find((article) => conditionSlugForArticle(article) === slug);
   if (primary) {
     chosen.push(primary);
     chosenSlugs.add(primary.slug);

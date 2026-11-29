@@ -27,6 +27,7 @@ export function AdminUsersPage() {
   const [selectedUser, setSelectedUser] = useState<AdminUserSummary | null>(null);
   const [history, setHistory] = useState<ConsultationListItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -69,19 +70,18 @@ export function AdminUsersPage() {
     }
   }
 
-  async function openHistory(user: AdminUserSummary) {
-    setSelectedUser(user);
-    setHistory([]);
-    setHistoryLoading(true);
-    try {
-      const res = await fetchAdminUserConsultations(user.id, 100, 0);
-      setHistory(res.items);
-    } catch (e) {
-      toast.error(getApiErrorMessage(e, "Could not load user consultation history."));
-    } finally {
-      setHistoryLoading(false);
-    }
-  }
+  function openHistory(user: AdminUserSummary) { setSelectedUser(user); }
+  useEffect(() => {
+    if (!selectedUser) return;
+    let active = true;
+    const controller = new AbortController();
+    setHistory([]); setHistoryLoading(true); setHistoryError(null);
+    void fetchAdminUserConsultations(selectedUser.id, 100, 0, controller.signal)
+      .then(res => { if (active) setHistory(res.items); })
+      .catch(e => { if (active) setHistoryError(getApiErrorMessage(e, "Could not load user consultation history.")); })
+      .finally(() => { if (active) setHistoryLoading(false); });
+    return () => { active = false; controller.abort(); };
+  }, [selectedUser?.id]);
 
   const selectedSummary = useMemo(() => {
     if (!selectedUser) return null;
@@ -93,16 +93,17 @@ export function AdminUsersPage() {
       <GlassCard className="p-5 md:p-6">
         <div className="flex items-center gap-2">
           <UserCog className="h-5 w-5 text-teal-strong" />
-          <h2 className="text-xl text-forest-900" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
+          <h2 className="text-xl text-forest-900" style={{ fontFamily: "var(--font-display)" }}>
             User management
           </h2>
         </div>
         <div className="relative mt-4">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-900/40" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-900/80" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by email…"
+            aria-label="Search users by email"
             className="w-full rounded-xl border border-card-border bg-page py-2.5 pl-9 pr-3 text-sm outline-none focus:border-teal/45"
           />
         </div>
@@ -123,7 +124,7 @@ export function AdminUsersPage() {
                   {u.is_active ? "active" : "disabled"}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-forest-900/45">
+              <p className="mt-1 text-xs text-forest-900/80">
                 {u.role} · created {new Date(u.created_at).toLocaleDateString()}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -141,7 +142,7 @@ export function AdminUsersPage() {
               </div>
             </div>
           ))}
-          {loading ? <p className="text-sm text-forest-900/55">Loading users…</p> : null}
+          {loading ? <p className="text-sm text-forest-900/80">Loading users…</p> : null}
           {!loading && users.length === 0 ? <EmptyState title="No users found" body="Try another email query." /> : null}
         </div>
       </GlassCard>
@@ -149,16 +150,16 @@ export function AdminUsersPage() {
       <GlassCard className="p-5 md:p-6">
         <div className="flex items-center gap-2">
           <Clock3 className="h-5 w-5 text-teal-strong" />
-          <h2 className="text-xl text-forest-900" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
+          <h2 className="text-xl text-forest-900" style={{ fontFamily: "var(--font-display)" }}>
             User consultation history
           </h2>
         </div>
         {selectedSummary ? (
-          <p className="mt-2 text-sm text-forest-900/65">
+          <p className="mt-2 text-sm text-forest-900/80">
             {selectedSummary.email} · {selectedSummary.is_active ? "active" : "disabled"}
           </p>
         ) : (
-          <p className="mt-2 text-sm text-forest-900/55">Select a user to inspect their analysis history.</p>
+          <p className="mt-2 text-sm text-forest-900/80">Select a user to inspect their analysis history.</p>
         )}
         <div className="mt-4 space-y-2">
           {history.map((item) => (
@@ -169,13 +170,14 @@ export function AdminUsersPage() {
                   {item.risk_level}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-forest-900/45">
+              <p className="mt-1 text-xs text-forest-900/80">
                 {new Date(item.created_at).toLocaleString()} · {item.predicted_skin_type}
               </p>
             </div>
           ))}
-          {historyLoading ? <p className="text-sm text-forest-900/55">Loading consultation history…</p> : null}
-          {!historyLoading && selectedSummary && history.length === 0 ? (
+          {historyLoading ? <p className="text-sm text-forest-900/80">Loading consultation history…</p> : null}
+          {historyError ? <StateBanner tone="error">{historyError}</StateBanner> : null}
+          {!historyLoading && !historyError && selectedSummary && history.length === 0 ? (
             <EmptyState title="No consultations for this user" />
           ) : null}
         </div>

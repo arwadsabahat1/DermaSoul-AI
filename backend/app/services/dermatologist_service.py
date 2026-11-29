@@ -1,4 +1,7 @@
 from sqlalchemy.orm import Session
+from sqlalchemy import func, or_
+from fastapi import HTTPException
+from app.models.doctor_review import DoctorReview
 
 from app.models.dermatologist import Dermatologist
 from app.schemas.dermatologist_schema import (
@@ -7,18 +10,34 @@ from app.schemas.dermatologist_schema import (
 )
 
 
-def list_dermatologists(db: Session, only_active: bool = True) -> list[Dermatologist]:
+def list_dermatologists(db: Session, only_active: bool = True, limit=100, offset=0) -> list[Dermatologist]:
     query = db.query(Dermatologist)
     if only_active:
         query = query.filter(Dermatologist.is_active.is_(True))
     return query.order_by(
         Dermatologist.years_experience.desc().nullslast(),
         Dermatologist.full_name.asc(),
-    ).all()
+        Dermatologist.id,
+    ).offset(offset).limit(limit).all()
+
+
+def dermatologist_page(db, only_active, limit, offset, search=None, telemedicine_only=False):
+    query = db.query(Dermatologist)
+    if only_active:
+        query = query.filter(Dermatologist.is_active.is_(True))
+    if telemedicine_only:
+        query = query.filter(Dermatologist.telemedicine_available.is_(True))
+    if search and search.strip():
+        needle = search.strip().lower()
+        query = query.filter(or_(*(func.lower(column).contains(needle, autoescape=True) for column in (
+            Dermatologist.full_name, Dermatologist.clinic_name, Dermatologist.city, Dermatologist.country,
+            Dermatologist.specialties, Dermatologist.supported_conditions, Dermatologist.specialty_tags, Dermatologist.languages))))
+    return {"items": query.order_by(Dermatologist.years_experience.desc().nullslast(), Dermatologist.full_name, Dermatologist.id).offset(offset).limit(limit).all(),
+            "total": query.count(), "limit": limit, "offset": offset}
 
 
 def create_dermatologist(db: Session, payload: DermatologistCreateRequest) -> Dermatologist:
-    doctor = Dermatologist(**payload.model_dump())
+    doctor = Dermatologist(**payload.model_dump(mode="json"))
     db.add(doctor)
     db.commit()
     db.refresh(doctor)
@@ -30,7 +49,7 @@ def update_dermatologist(db: Session, doctor_id: str, payload: DermatologistUpda
     if not doctor:
         return None
 
-    updates = payload.model_dump(exclude_unset=True)
+    updates = payload.model_dump(mode="json", exclude_unset=True)
     for field, value in updates.items():
         setattr(doctor, field, value)
 
@@ -40,9 +59,11 @@ def update_dermatologist(db: Session, doctor_id: str, payload: DermatologistUpda
 
 
 def delete_dermatologist(db: Session, doctor_id: str) -> bool:
-    doctor = db.query(Dermatologist).filter(Dermatologist.id == doctor_id).first()
+    doctor = db.query(Dermatologist).filter(Dermatologist.id == doctor_id).with_for_update().first()
     if not doctor:
         return False
+    if db.query(DoctorReview.id).filter(DoctorReview.dermatologist_id == doctor_id).first():
+        raise HTTPException(409, "This dermatologist has review records. Disable the listing to preserve patient feedback.")
     db.delete(doctor)
     db.commit()
     return True

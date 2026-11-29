@@ -1,0 +1,13 @@
+{
+  "name": "DermaSoul immutable checkpoints",
+  "target": "tag",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": {"include": ["refs/tags/checkpoint/*"], "exclude": []}
+  },
+  "rules": [
+    {"type": "update"},
+    {"type": "deletion"}
+  ]
+}

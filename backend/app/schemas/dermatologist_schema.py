@@ -20,7 +20,6 @@ class DermatologistBase(BaseModel):
     contact_phone: str | None = Field(default=None, max_length=50)
     booking_url: HttpUrl | None = None
     profile_image_url: HttpUrl | None = None
-    notes: str | None = Field(default=None, max_length=2000)
     is_active: bool = True
 
     @field_validator("profile_image_url")
@@ -32,7 +31,7 @@ class DermatologistBase(BaseModel):
 
 
 class DermatologistCreateRequest(DermatologistBase):
-    pass
+    notes: str | None = Field(default=None, max_length=2000)
 
 
 class DermatologistUpdateRequest(BaseModel):
@@ -70,3 +69,7 @@ class DermatologistResponse(DermatologistBase):
 
     class Config:
         from_attributes = True
+
+
+class DermatologistAdminResponse(DermatologistResponse):
+    notes: str | None = None

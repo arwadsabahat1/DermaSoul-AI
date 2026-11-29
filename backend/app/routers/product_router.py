@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, status, Query, Request
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -15,7 +15,11 @@ from app.services.product_service import (
     get_product_by_id,
     list_products,
     update_product,
+    product_page,
+    label_catalog_warnings,
 )
+from app.schemas.catalog_schema import CatalogPage, LabelCheckRequest, LabelCheckResponse
+from app.services.request_limit_service import get_rate_limiter
 
 
 router = APIRouter(
@@ -24,12 +28,25 @@ router = APIRouter(
 )
 
 
-@router.get("", response_model=list[ProductResponse])
+@router.get("", response_model=list[ProductResponse] | CatalogPage[ProductResponse])
 def get_products(
+    paged: bool = False,
+    limit: int = Query(100, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=1000000),
+    search: str | None = Query(None, max_length=200),
+    category: str | None = Query(None, max_length=100),
+    skin_type: str | None = Query(None, max_length=100),
     _: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    return list_products(db)
+    return product_page(db, limit, offset, search, category, skin_type) if paged else list_products(db, limit, offset)
+
+
+@router.post("/check-label", response_model=LabelCheckResponse)
+def check_label(data: LabelCheckRequest, request: Request,
+                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    get_rate_limiter(request).check("catalog-label-user", user.id, 30, 3600)
+    return label_catalog_warnings(db, data.label, data.known_allergies)
 
 
 @router.get("/{product_id}", response_model=ProductResponse)

@@ -11,7 +11,7 @@ import { StateBanner } from "../components/ui/StateBanner";
 import { getApiErrorMessage } from "../lib/errors";
 import { ConditionCoverImage } from "../components/ui/ConditionCoverImage";
 import { conditionCoverAlt } from "../constants/conditionCovers";
-import { buildFallbackArticleForSlug, isCanonicalEducationSlug } from "../constants/conditionsCatalog";
+import { buildFallbackArticleForSlug, conditionSlugForArticle, isCanonicalEducationSlug } from "../constants/conditionsCatalog";
 
 type LoadState = "loading" | "ready" | "missing";
 
@@ -113,7 +113,7 @@ export function EducationDetailPage() {
           <ArrowLeft className="h-4 w-4" /> Library
         </Link>
         <p className="mt-6 text-lg font-semibold text-forest-900">Article not available</p>
-        <p className="mt-2 text-sm text-forest-900/65">
+        <p className="mt-2 text-sm text-forest-900/80">
           This slug is not in the education library. Return to the conditions list to choose a topic.
         </p>
       </div>
@@ -139,7 +139,7 @@ export function EducationDetailPage() {
       ) : null}
       <figure className="overflow-hidden rounded-2xl bg-teal-deep/25 shadow-card ring-1 ring-card-border">
         <ConditionCoverImage
-          slug={article.slug}
+          slug={conditionSlugForArticle(article)}
           alt={conditionCoverAlt(article.title)}
           className="h-52 w-full object-cover md:h-64"
           loading="eager"
@@ -149,11 +149,11 @@ export function EducationDetailPage() {
         <p className="text-xs uppercase tracking-[0.35em] text-sage-600">{article.category}</p>
         <h1
           className="mt-3 text-4xl md:text-5xl text-forest-900"
-          style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+          style={{ fontFamily: "var(--font-display)" }}
         >
           {article.title}
         </h1>
-        {conditionOverview ? <p className="mt-4 text-lg text-forest-900/65">{conditionOverview}</p> : null}
+        {conditionOverview ? <p className="mt-4 text-lg text-forest-900/80">{conditionOverview}</p> : null}
       </header>
       {conditionOverview ? (
         <GlassCard className="border-teal/20 bg-gradient-to-br from-teal/[0.08] via-card to-card">
@@ -163,16 +163,16 @@ export function EducationDetailPage() {
       ) : null}
       <section className="grid gap-3 sm:grid-cols-3">
         <GlassCard className="p-4">
-          <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-forest-900/40">Education mode</p>
-          <p className="mt-2 text-sm text-forest-900/75">Informational support, not a medical diagnosis.</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-forest-900/80">Education mode</p>
+          <p className="mt-2 text-sm text-forest-900/80">Informational support, not a medical diagnosis.</p>
         </GlassCard>
         <GlassCard className="p-4">
-          <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-forest-900/40">Best use</p>
-          <p className="mt-2 text-sm text-forest-900/75">Use this page to prepare better questions for your clinician.</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-forest-900/80">Best use</p>
+          <p className="mt-2 text-sm text-forest-900/80">Use this page to prepare better questions for your clinician.</p>
         </GlassCard>
         <GlassCard className="p-4">
-          <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-forest-900/40">Escalate if worse</p>
-          <p className="mt-2 text-sm text-forest-900/75">Rapid spread, severe pain, fever, bleeding, or non-healing lesions.</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-forest-900/80">Escalate if worse</p>
+          <p className="mt-2 text-sm text-forest-900/80">Rapid spread, severe pain, fever, bleeding, or non-healing lesions.</p>
         </GlassCard>
       </section>
 
@@ -256,7 +256,7 @@ export function EducationDetailPage() {
       {article.precautions ? (
         <GlassCard>
           <h2 className="text-lg font-medium">Precautions</h2>
-          <p className="mt-2 whitespace-pre-wrap text-sm text-forest-900/75">{article.precautions}</p>
+          <p className="mt-2 whitespace-pre-wrap text-sm text-forest-900/80">{article.precautions}</p>
         </GlassCard>
       ) : null}
 
@@ -271,7 +271,7 @@ export function EducationDetailPage() {
         <GlassCard>
           <h2 className="text-lg font-medium">Sources</h2>
           {mergedSources.length ? (
-            <ul className="mt-3 space-y-2 text-sm text-forest-900/70">
+            <ul className="mt-3 space-y-2 text-sm text-forest-900/80">
               {mergedSources.map((src) => {
                 const isUrl = /^https?:\/\//i.test(src);
                 return (
@@ -288,7 +288,7 @@ export function EducationDetailPage() {
               })}
             </ul>
           ) : (
-            <p className="mt-2 whitespace-pre-wrap text-sm text-forest-900/65">{article.source_urls}</p>
+            <p className="mt-2 whitespace-pre-wrap text-sm text-forest-900/80">{article.source_urls}</p>
           )}
         </GlassCard>
       ) : null}

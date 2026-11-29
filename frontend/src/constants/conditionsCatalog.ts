@@ -62,6 +62,16 @@ export function getCanonicalConditionBySlug(slug: string): CanonicalCondition | 
   return BY_SLUG.get(slug.trim().toLowerCase()) ?? null;
 }
 
+/** Resolve presentation metadata without changing the article's actual route. */
+export function conditionSlugForArticle(article: Pick<EducationArticleSummary, "slug" | "title">): string {
+  if (isCanonicalEducationSlug(article.slug)) return article.slug;
+  const title = article.title.trim().toLowerCase();
+  return CANONICAL_CONDITIONS.find((condition) => {
+    const name = condition.title.toLowerCase();
+    return title === name || title.startsWith(`${name}:`) || title.startsWith(`${name} -`);
+  })?.slug ?? article.slug;
+}
+
 function genericSummary(label: string): string {
   return (
     `Educational overview of ${label.toLowerCase()}—how it is discussed clinically, why appearances vary, ` +
@@ -203,10 +213,7 @@ export function mergeEducationLibrary(apiArticles: EducationArticleSummary[]): E
 
     const matchedByTitle = bestTitleMatch(c.title);
     if (matchedByTitle) {
-      merged.push({
-        ...matchedByTitle,
-        slug: c.slug,
-      });
+      merged.push(matchedByTitle);
       removeFromRemaining(matchedByTitle.slug);
       bySlug.delete(matchedByTitle.slug);
       continue;

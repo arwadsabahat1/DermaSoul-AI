@@ -35,10 +35,12 @@ export async function downloadConsultationPdf(id: string, filename: string) {
   }
 }
 
-export async function fetchConsultationImageBlob(id: string): Promise<string | null> {
+export async function fetchConsultationImageBlob(id: string, thumbnail = false, signal?: AbortSignal): Promise<string | null> {
   try {
     const { data } = await api.get(`/consultations/${id}/image`, {
       responseType: "blob",
+      params: thumbnail ? { thumbnail: true } : undefined,
+      signal,
     });
     return URL.createObjectURL(data);
   } catch {

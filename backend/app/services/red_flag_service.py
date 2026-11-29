@@ -1,4 +1,4 @@
-import re
+from app.services.nlp_negation_service import has_affirmed_term
 
 
 RED_FLAG_RULES = {
@@ -7,6 +7,7 @@ RED_FLAG_RULES = {
         "spreading fast",
         "spreading quickly",
         "spread very fast",
+        "spreading or changing quickly",
     ],
     "fever_with_skin_issue": [
         "fever",
@@ -27,6 +28,7 @@ RED_FLAG_RULES = {
         "infected",
     ],
     "bleeding_lesion": [
+        "bleeding",
         "bleeding mole",
         "bleeding spot",
         "bleeding lesion",
@@ -75,33 +77,11 @@ MODERATE_RISK_DISEASES = {
 }
 
 
-# A red-flag keyword is ignored only when the user explicitly denies it ("no fever", "not spreading quickly").
-NEGATION_CUES = {"no", "not", "without", "never", "denies", "denied", "none", "dont", "doesnt", "didnt", "isnt"}
-NEGATION_WINDOW_WORDS = 3
-# Negation does not carry across sentence punctuation, commas or contrast words ("no pain, fever" / "no pain but fever").
-NEGATION_SCOPE_BREAK = re.compile(r"[.;:!?,\n]|\b(?:but|however|although|though|except|yet)\b")
-
-
-def _is_negated(text: str, keyword_start: int) -> bool:
-    clause = NEGATION_SCOPE_BREAK.split(text[:keyword_start].replace("’", "'"))[-1]
-    words = re.findall(r"[a-z]+(?:'[a-z]+)?", clause)[-NEGATION_WINDOW_WORDS:]
-    return any(word in NEGATION_CUES or word.endswith("n't") for word in words)
-
-
-def _mentions_without_negation(text: str, keyword: str) -> bool:
-    start = text.find(keyword)
-    while start != -1:
-        if not _is_negated(text, start):
-            return True
-        start = text.find(keyword, start + 1)
-    return False
-
-
 def detect_red_flags(
     symptoms_text: str,
     medical_history: str | None = None
 ) -> list[str]:
-    combined_text = " ".join(
+    combined_text = "\n".join(
         [symptoms_text or "", medical_history or ""]
     ).strip().lower()
 
@@ -109,7 +89,7 @@ def detect_red_flags(
 
     for flag_name, keywords in RED_FLAG_RULES.items():
         for keyword in keywords:
-            if _mentions_without_negation(combined_text, keyword):
+            if has_affirmed_term(combined_text, keyword):
                 found_flags.append(flag_name)
                 break
 
@@ -120,9 +100,10 @@ def calculate_risk_level(
     predicted_disease: str,
     disease_confidence: float,
     red_flags: list[str],
-    inferred_severity: str | None
+    inferred_severity: str | None,
+    urgency_class: str | None = None,
 ) -> str:
-    if red_flags:
+    if red_flags or (urgency_class or "").strip().lower() == "high":
         return "High"
 
     if predicted_disease in HIGH_RISK_DISEASES:

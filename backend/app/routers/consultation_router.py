@@ -14,7 +14,7 @@ from app.schemas.consultation_schema import (
     ConsultationListItemResponse,
     ConsultationPaginatedListResponse,
 )
-from app.services.image_storage_service import delete_uploaded_image
+from app.services.image_storage_service import delete_uploaded_image, get_image_thumbnail
 from app.services.pdf_report_service import PDFReportGenerator, generate_pdf_filename
 
 logger = logging.getLogger(__name__)
@@ -84,6 +84,8 @@ def delete_consultation(
         )
 
     image_filename = consultation.image_filename
+    from app.models.analysis_job import AnalysisJob
+    db.query(AnalysisJob).filter_by(consultation_id=consultation.id).update({"result": None})
     db.delete(consultation)
     db.commit()
     # Remove the file only after the record is gone, so a failed commit never loses the image.
@@ -107,7 +109,7 @@ def download_pdf_report(
     
     Security:
     - User can only download their own consultation PDFs
-    - JWT token required (Bearer token)
+    - An active server session is required
     
     Returns:
     - PDF file as application/pdf
@@ -163,16 +165,17 @@ def download_pdf_report(
         )
     
     except Exception as e:
-        logger.error(f"PDF generation error for consultation {consultation_id}: {str(e)}", exc_info=True)
+        logger.error("PDF generation failed (%s).", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate PDF report: {str(e)}"
+            detail="Failed to generate PDF report. Please try again."
         )
 
 
 @router.get("/{consultation_id}/image")
 def get_consultation_image(
     consultation_id: str,
+    thumbnail: bool = False,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -200,4 +203,9 @@ def get_consultation_image(
             detail="Stored image file not found."
         )
 
-    return FileResponse(path=str(file_path))
+    if thumbnail:
+        file_path = get_image_thumbnail(file_path)
+    return FileResponse(path=str(file_path), media_type="image/jpeg" if thumbnail else None, headers={
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    })

@@ -49,7 +49,7 @@ def main() -> int:
     try:
         ensure_database_exists(settings.DATABASE_URL)
     except Exception as exc:
-        print(f"Could not connect to PostgreSQL: {exc}")
+        print(f"Could not connect to PostgreSQL ({type(exc).__name__}). Connection details were omitted.")
         print("Check that PostgreSQL is running and that DATABASE_URL in backend/.env has the right password.")
         return 1
 
@@ -70,7 +70,11 @@ def main() -> int:
     from app.services.rag_embedding_service import _get_sentence_transformer
     from app.tasks.rag_tasks import run_rag_reindex_job
 
-    if _get_sentence_transformer() is None:
+    try:
+        embedding_model = _get_sentence_transformer()
+    except Exception:
+        embedding_model = None
+    if embedding_model is None:
         print("! embedding model not found - run `python -m app.scripts.download_models` first, then run this again")
         return 1
     print(f"= {run_rag_reindex_job()}")

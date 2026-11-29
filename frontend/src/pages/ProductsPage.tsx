@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { motion } from "framer-motion";
 import { AlertTriangle, ExternalLink, FlaskConical, Search, ScanLine, ShieldCheck } from "lucide-react";
-import { fetchProducts } from "../api/products";
+import { fetchProductPage, checkCatalogLabel } from "../api/products";
 import { fetchProfile } from "../api/profile";
 import type { Product, Profile } from "../types/models";
 import { GlassCard } from "../components/ui/GlassCard";
@@ -13,46 +13,42 @@ import { StateBanner } from "../components/ui/StateBanner";
 import { getApiErrorMessage } from "../lib/errors";
 import { analyzeIngredientLabel, type IngredientAnalysisResult } from "../lib/ingredientAnalysis";
 
+import { useCatalog } from "../hooks/useCatalog";
+import { CatalogPager } from "../components/ui/CatalogPager";
+
 export function ProductsPage() {
-  const [items, setItems] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileState, setProfileState] = useState<"loading" | "ready" | "error">("loading");
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const [labelPaste, setLabelPaste] = useState("");
   const [scanResult, setScanResult] = useState<IngredientAnalysisResult | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [skinTypeFilter, setSkinTypeFilter] = useState("");
+  const catalog = useCatalog(fetchProductPage, { search, category: categoryFilter, skin_type: skinTypeFilter });
+  const { items, loading, error: loadError } = catalog;
+  const filteredItems = items;
+  const scanRequest = useRef<AbortController | null>(null);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [catalogWarningTotal, setCatalogWarningTotal] = useState(0);
+  useEffect(() => {
+    scanRequest.current?.abort(); setScanResult(null); setScanBusy(false); setScanError(null);
+    return () => scanRequest.current?.abort();
+  }, [labelPaste, profile, profileState]);
+
 
   useEffect(() => {
+    let active = true;
+    setProfileState("loading"); setScanResult(null);
     void fetchProfile()
-      .then(setProfile)
-      .catch(() => {
-        /* optional if session expired */
-      });
-  }, []);
+      .then(value => { if (active) { setProfile(value); setProfileState("ready"); } })
+      .catch(() => { if (active) { setProfile(null); setProfileState("error"); } });
+    return () => { active = false; };
+  }, [profileAttempt]);
 
-  const categories = useMemo(
-    () => [...new Set(items.map((product) => product.category.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [items],
-  );
-  const skinTypes = useMemo(
-    () => [...new Set(items.flatMap((product) => product.suitable_skin_types?.split(/[,;|]/).map((value) => value.trim()).filter(Boolean) ?? []))]
-      .sort((a, b) => a.localeCompare(b)),
-    [items],
-  );
-  const filteredItems = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return items.filter((product) => {
-      if (categoryFilter && product.category !== categoryFilter) return false;
-      if (skinTypeFilter && !product.suitable_skin_types?.toLowerCase().includes(skinTypeFilter.toLowerCase())) return false;
-      if (!needle) return true;
-      const searchable = [product.name, product.brand, product.category, product.ingredients, product.suitable_skin_types,
-        product.supported_conditions, product.avoid_if_allergic_to, product.contraindications]
-        .filter(Boolean).join(" ").toLowerCase();
-      return searchable.includes(needle);
-    });
-  }, [items, search, categoryFilter, skinTypeFilter]);
+  const categories = catalog.facets.categories ?? [];
+  const skinTypes = catalog.facets.skin_types ?? [];
 
   function profileAllergyMatch(product: Product): boolean {
     const allergies = profile?.known_allergies?.split(/[,;|\n]+/).map((item) => item.trim().toLowerCase()).filter(Boolean) ?? [];
@@ -60,38 +56,25 @@ export function ProductsPage() {
     return allergies.some((allergy) => allergy.length > 1 && avoid.includes(allergy));
   }
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        setLoadError(null);
-        const list = await fetchProducts();
-        if (!cancelled) setItems(list);
-      } catch (e) {
-        if (!cancelled) {
-          const msg = getApiErrorMessage(e);
-          setLoadError(msg);
-          toast.error(msg);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+  async function runIngredientScan() {
+    if (!labelPaste.trim()) { toast.error("Paste an ingredients list first."); return; }
+    scanRequest.current?.abort();
+    const controller = new AbortController(); scanRequest.current = controller;
+    const allergies = profileState === "ready" ? profile?.known_allergies ?? null : null;
+    const general = analyzeIngredientLabel(labelPaste, allergies, []);
+    setScanBusy(true); setScanError(null); setScanResult(general); setCatalogWarningTotal(0);
+    try {
+      const result = await checkCatalogLabel(labelPaste, allergies, controller.signal);
+      if (!controller.signal.aborted) {
+        setScanResult({ ...general, productWarnings: result.warnings }); setCatalogWarningTotal(result.total);
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  function runIngredientScan() {
-    if (!labelPaste.trim()) {
-      toast.error("Paste an ingredients list first.");
-      return;
-    }
-    setScanResult(analyzeIngredientLabel(labelPaste, profile?.known_allergies ?? null, items));
+    } catch (failure) {
+      if (!controller.signal.aborted) setScanError(getApiErrorMessage(failure, "Catalog cautions could not be checked."));
+    } finally { if (!controller.signal.aborted) setScanBusy(false); }
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 pb-16">
+    <div className="ds-products mx-auto max-w-5xl space-y-8 pb-16">
       <PageHeader
         eyebrow="Curated OTC studio shelf"
         title="Skincare, with the details up front"
@@ -104,17 +87,17 @@ export function ProductsPage() {
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal/10 text-teal-deep"><FlaskConical className="h-5 w-5" aria-hidden /></span>
             <div>
               <h2 className="text-lg font-semibold text-forest-900">Browse the shelf</h2>
-              <p className="text-sm text-forest-900/70">Search product details or narrow by catalog category and skin type.</p>
+              <p className="text-sm text-forest-900/80">Search product details or narrow by catalog category and skin type.</p>
             </div>
           </div>
-          {!loading ? <span className="rounded-full bg-teal/10 px-3 py-1.5 text-xs font-semibold text-teal-deep" aria-live="polite">{filteredItems.length} of {items.length} products</span> : null}
+          {!loading ? <span className="rounded-full bg-teal/10 px-3 py-1.5 text-xs font-semibold text-teal-deep" aria-live="polite">{catalog.total} products</span> : null}
         </div>
         <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_repeat(2,minmax(150px,0.28fr))]">
           <label className="text-sm font-semibold text-forest-900">
             Search products
             <span className="relative mt-1.5 block">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-900/50" aria-hidden />
-              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, ingredient, brand, condition…" className="w-full rounded-xl border border-card-border bg-page py-3 pl-10 pr-3 text-sm font-normal text-forest-900 placeholder:text-forest-900/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-deep" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-900/80" aria-hidden />
+              <input type="search" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, ingredient, brand, condition…" className="w-full rounded-xl border border-card-border bg-page py-3 pl-10 pr-3 text-sm font-normal text-forest-900 placeholder:text-forest-900/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-deep" />
             </span>
           </label>
           <label className="text-sm font-semibold text-forest-900">
@@ -140,7 +123,7 @@ export function ProductsPage() {
       <GlassCard className="space-y-4 border-teal/20 bg-linear-to-br from-card via-page to-teal/4">
         <div className="flex flex-wrap items-center gap-2">
           <ScanLine className="h-5 w-5 text-teal-strong" aria-hidden />
-          <h2 className="text-2xl text-forest-900" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
+          <h2 className="text-2xl text-forest-900" style={{ fontFamily: "var(--font-display)" }}>
             Ingredient label checker
           </h2>
         </div>
@@ -152,12 +135,12 @@ export function ProductsPage() {
           shelf&apos;s <strong className="font-semibold text-forest-900">avoid-if-allergic</strong> fields. Educational
           heuristics only—not a substitute for patch testing or your clinician.
         </p>
-        {profile?.known_allergies ? (
+        {profileState !== "ready" ? <StateBanner tone="info">{profileState === "loading" ? "Loading your allergy profile. Personalized allergy checking is not available yet." : "Your allergy profile could not be loaded. Saved allergies are not being checked; general ingredient checks can still run."} {profileState === "error" ? <button className="font-semibold underline" onClick={() => setProfileAttempt(value => value + 1)}>Retry allergy profile</button> : null}</StateBanner> : profile?.known_allergies ? (
           <p className="rounded-2xl bg-white/60 px-3 py-2 text-xs text-forest-900/80">
             Using profile allergies: <span className="font-medium text-forest-900">{profile.known_allergies}</span>
           </p>
         ) : (
-          <p className="text-xs text-forest-900/70">
+          <p className="text-xs text-forest-900/80">
             Add known allergies in <strong>Profile</strong> to cross-check pasted labels automatically.
           </p>
         )}
@@ -165,20 +148,22 @@ export function ProductsPage() {
           Ingredients from the product packaging
         <textarea
           id="inci-label-input"
+          maxLength={10000}
           value={labelPaste}
           onChange={(e) => setLabelPaste(e.target.value)}
           rows={5}
           placeholder="e.g. Aqua, glycerin, hydrocortisone 1%, phenoxyethanol, fragrance…"
-          className="mt-2 w-full resize-y rounded-2xl border border-card-border bg-white px-4 py-3 text-sm font-normal text-forest-900 outline-none placeholder:text-forest-900/55 focus-visible:ring-2 focus-visible:ring-teal-deep"
+          className="mt-2 w-full resize-y rounded-2xl border border-card-border bg-white px-4 py-3 text-sm font-normal text-forest-900 outline-none placeholder:text-forest-900/80 focus-visible:ring-2 focus-visible:ring-teal-deep"
         />
         </label>
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
-            onClick={() => runIngredientScan()}
+            onClick={() => void runIngredientScan()}
+            disabled={scanBusy}
             className="min-h-11 rounded-2xl bg-forest-900 px-5 py-2.5 text-sm font-semibold text-cream-50 shadow-soft transition hover:bg-forest-800 focus-visible:ring-2 focus-visible:ring-teal-deep focus-visible:ring-offset-2"
           >
-            Scan label
+            {scanBusy ? "Checking label…" : "Scan label"}
           </button>
           <button
             type="button"
@@ -192,6 +177,9 @@ export function ProductsPage() {
           </button>
         </div>
 
+        {scanError ? <StateBanner tone="error">{scanError} General checks are shown; catalog cautions are unavailable. Try the scan again.</StateBanner> : null}
+        {scanBusy ? <p role="status" className="text-sm">Checking cautions across the complete catalog…</p> : null}
+        {catalogWarningTotal > 50 ? <StateBanner tone="info">Showing the first 50 of {catalogWarningTotal} catalog cautions. Refine your label text and review the product packaging.</StateBanner> : null}
         {scanResult ? (
           <div className="space-y-4 border-t border-card-border pt-5 text-sm" role="status" aria-live="polite">
             {scanResult.steroidFlags.length ? (
@@ -234,30 +222,31 @@ export function ProductsPage() {
             ) : null}
             {scanResult.productWarnings.length ? (
               <div className="rounded-2xl border border-card-border bg-white/70 px-4 py-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-forest-900/45">Matches this catalog</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-forest-900/80">Matches this catalog</p>
                 <ul className="mt-3 space-y-3">
                   {scanResult.productWarnings.map((pw) => (
                     <li key={`${pw.productName}-${pw.note.slice(0, 24)}`} className="text-forest-900/80">
                       <span className="font-semibold text-forest-900">{pw.productName}</span>
-                      <p className="mt-1 text-xs leading-relaxed text-forest-900/70">{pw.note}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-forest-900/80">{pw.note}</p>
                     </li>
                   ))}
                 </ul>
               </div>
             ) : null}
-            {!scanResult.steroidFlags.length &&
+            {!scanBusy && !scanError && !scanResult.steroidFlags.length &&
             !scanResult.labelAllergenHits.length &&
             !scanResult.profileAllergyHits.length &&
             !scanResult.productWarnings.length ? (
-              <p className="text-forest-900/55">
-                No patterned hits in this pass—still verify with your clinician, especially for new products.
+              <p className="text-forest-900/80">
+                {profileState === "ready" ? "No patterned hits in this pass—still verify with your clinician, especially for new products." : "No general ingredient patterns matched. Your saved allergies were not checked because your profile is unavailable."}
               </p>
             ) : null}
           </div>
         ) : null}
       </GlassCard>
 
-      {loadError ? <StateBanner tone="error">{loadError}</StateBanner> : null}
+      <CatalogPager {...catalog} onPageChange={catalog.setOffset} />
+      {loadError ? <StateBanner tone="error">{loadError} <button onClick={catalog.reload} className="font-semibold underline">Retry catalog</button></StateBanner> : null}
       {loading ? (
         <div className="grid gap-4 md:grid-cols-2">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -282,7 +271,7 @@ export function ProductsPage() {
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0">
                         <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-white/75">{p.category}</p>
-                        <h3 className="mt-1 text-2xl font-semibold leading-tight" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>{p.name}</h3>
+                        <h3 className="mt-1 text-2xl font-semibold leading-tight" style={{ fontFamily: "var(--font-display)" }}>{p.name}</h3>
                         {p.brand ? <p className="mt-1 text-sm text-white/80">{p.brand}</p> : null}
                       </div>
                       {p.product_url ? (
@@ -325,7 +314,7 @@ export function ProductsPage() {
                       </div>
                     </details>
 
-                    <p className="mt-auto border-t border-card-border pt-3 text-xs leading-relaxed text-forest-900/70">
+                    <p className="mt-auto border-t border-card-border pt-3 text-xs leading-relaxed text-forest-900/80">
                       Catalog information is educational, may be incomplete or outdated, and is not a treatment recommendation. Verify the current package label and ask a pharmacist or clinician if unsure.
                     </p>
                   </div>
@@ -336,10 +325,10 @@ export function ProductsPage() {
         </div>
       ) : null}
 
-      {!loading && items.length === 0 ? (
-        <EmptyState title="Catalog awaits seeding" body="No OTC entries are available yet. Add products from Admin to populate this shelf." />
+      {!loading && !loadError && catalog.total === 0 ? (
+        <EmptyState title={search || categoryFilter || skinTypeFilter ? "No matching products" : "Catalog awaits seeding"} body={search || categoryFilter || skinTypeFilter ? "Try another search term or clear the category and skin-type filters." : "No OTC entries are available yet. Add products from Admin to populate this shelf."} />
       ) : null}
-      {!loading && items.length > 0 && filteredItems.length === 0 ? (
+      {!loading && !loadError && catalog.total > 0 && filteredItems.length === 0 ? (
         <EmptyState title="No matching products" body="Try another search term or clear the category and skin-type filters." />
       ) : null}
     </div>

@@ -51,6 +51,7 @@ class PdfReportTests(unittest.TestCase):
                     safety_precautions=[text],
                     when_to_seek_doctor=text,
                     professional_note=text,
+                    recommendations=[dict(category=text, product_type=text, purpose=text, safety_note=text)],
                 ))
                 self.assertTrue(pdf.startswith(b"%PDF"))
 

@@ -1,4 +1,5 @@
 import os
+from threading import Lock
 
 import torch
 from PIL import Image
@@ -7,6 +8,8 @@ from torchvision.models import efficientnet_b3
 from app.config import settings
 from app.ml.class_labels import DISEASE_CLASS_LABELS
 from app.ml.preprocessing import disease_transform
+from app.services.model_registry import track_model_load
+from app.services.model_artifact_service import load_verified_checkpoint
 
 
 class DiseasePredictionResult:
@@ -19,13 +22,21 @@ class DiseaseModel:
     def __init__(self):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.model = None
+        self._load_lock = Lock()
         self.labels = DISEASE_CLASS_LABELS
         self.model_path = settings.DIAGNOSIS_MODEL_PATH
+        self.artifact_identity = None
 
     def load_model(self):
         if self.model is not None:
             return self.model
+        with self._load_lock:
+            if self.model is None:
+                self._load_model()
+        return self.model
 
+    @track_model_load("disease_model")
+    def _load_model(self):
         if not os.path.exists(self.model_path):
             raise FileNotFoundError(
                 f"Disease model file not found at: {self.model_path}"
@@ -33,9 +44,9 @@ class DiseaseModel:
 
         model = efficientnet_b3(weights=None, num_classes=len(self.labels))
 
-        checkpoint = torch.load(
+        checkpoint, identity = load_verified_checkpoint(
             self.model_path,
-            map_location=self.device
+            lambda stream: torch.load(stream, map_location=self.device, weights_only=True),
         )
 
         if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
@@ -47,6 +58,7 @@ class DiseaseModel:
         model.to(self.device)
         model.eval()
 
+        self.artifact_identity = {**identity, "architecture": "efficientnet-b3", "class_labels": list(self.labels)}
         self.model = model
         return self.model
 

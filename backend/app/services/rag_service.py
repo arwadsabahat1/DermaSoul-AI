@@ -4,7 +4,7 @@ from app.services.rag_loader_service import (
     get_condition_by_model_class,
     load_condition_knowledge,
 )
-from app.services.rag_retrieval_service import retrieve_semantic_context
+from app.services.rag_retrieval_service import PARTIAL_KNOWLEDGE_MESSAGE, retrieve_semantic_context
 from app.services.rag_rerank_service import rerank_context
 
 
@@ -427,7 +427,21 @@ def build_general_care_guidance(
 
 def build_otc_support_guidance(
     primary_entry: dict[str, Any] | None,
+    *,
+    risk_level: str = "",
+    red_flags: list[str] | None = None,
+    known_allergies_text: str | None = None,
 ) -> list[str]:
+    if normalize_text(risk_level) == "high" or red_flags:
+        return [
+            "Seek medical assessment for the reported warning indicators before starting OTC treatment.",
+            "Do not use OTC products to treat an urgent problem; follow the safety guidance and supportive-care recommendations below.",
+        ]
+    if known_allergies_text and known_allergies_text.strip():
+        return [
+            "Use the allergy-filtered product recommendations below instead of general OTC treatment suggestions.",
+            "Check the full ingredient list against your allergies and ask a pharmacist or clinician before trying a new product.",
+        ]
     if not primary_entry:
         return [
             "Use only basic supportive skincare unless a clinician confirms the condition.",
@@ -557,6 +571,7 @@ def generate_structured_rag_assessment(
     fitzpatrick_type: str | None = None,
     ethnicity_region: str | None = None,
     db=None,
+    known_allergies_text: str | None = None,
 ) -> dict[str, Any]:
     primary_entry = get_condition_by_model_class(predicted_disease)
 
@@ -571,6 +586,7 @@ def generate_structured_rag_assessment(
 
     # Path B: semantic search over condition chunks only (products are handled by the recommender).
     retrieval_trace: list[dict[str, Any]] = []
+    retrieval_status = {"mode": "structured_only", "status": "not_requested", "message": None}
     if db is not None:
         query_text = " ".join(
             [
@@ -584,6 +600,7 @@ def generate_structured_rag_assessment(
             query_text=query_text,
             top_k=12,
             source_type="condition_knowledge",
+            status_out=retrieval_status,
         )
         retrieval_trace = rerank_context(query_text, candidates, top_n=5)
 
@@ -594,13 +611,17 @@ def generate_structured_rag_assessment(
         + [normalize_symptom(flag) for flag in red_flags]
     ).strip()
     symptom_hits: list[dict[str, Any]] = []
-    if db is not None and symptom_query:
+    if db is not None and symptom_query and retrieval_status["mode"] == "semantic":
+        symptom_status = {}
         symptom_hits = retrieve_semantic_context(
             db=db,
             query_text=symptom_query,
             top_k=8,
             source_type="condition_knowledge",
+            status_out=symptom_status,
         )
+        if symptom_status.get("status") != "available":
+            retrieval_status = {"mode": "semantic", "status": "partial", "message": PARTIAL_KNOWLEDGE_MESSAGE}
 
     # Related conditions are only surfaced when the image prediction is weak or the
     # symptoms don't fit it, so a clear-cut prediction keeps its focused answer.
@@ -670,6 +691,9 @@ def generate_structured_rag_assessment(
 
     otc_support_guidance = build_otc_support_guidance(
         primary_entry=primary_entry,
+        risk_level=risk_level,
+        red_flags=red_flags,
+        known_allergies_text=known_allergies_text,
     )
 
     what_to_avoid = build_what_to_avoid(
@@ -727,4 +751,5 @@ def generate_structured_rag_assessment(
         "knowledge_sources": knowledge_sources,
         "retrieval_trace": retrieval_trace,
         "retrieval_confidence": round(retrieval_confidence, 4),
+        "retrieval_status": retrieval_status,
     }

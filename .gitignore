@@ -10,6 +10,7 @@
 backend/app/uploads/*
 !backend/app/uploads/.gitkeep
 backend/logs/
+backend/.private-backups/
 *.log
 
 # ---------------------------------------------------------------- large / downloadable AI models
@@ -22,6 +23,7 @@ backend/app/ml/ml_models/*_old.pth
 venv/
 **/.venv/
 **/venv/
+backend/.venv-security/
 __pycache__/
 *.py[cod]
 .Python
@@ -43,3 +45,9 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Local verification outputs (may contain test browser state)
+frontend/test-results/
+frontend/playwright-report/
+tests/load/results/
+tests/security/results/

@@ -1,0 +1,49 @@
+{
+  "repository": "https://github.com/arwadsabahat1/DermaSoul-AI",
+  "status": "Verified source checkpoints; host rollback has not been rehearsed.",
+  "previous_verified_runtime": {
+    "tag": "checkpoint/phase1-verified-2026-11-29",
+    "commit": "a59b747d131e96629b907d2ee4770a66b4be9ceb",
+    "checks": "https://github.com/arwadsabahat1/DermaSoul-AI/actions/runs/46292048921",
+    "backend_tests": 341,
+    "browser_tests": 38
+  },
+  "current_verified_runtime": {
+    "tag": "checkpoint/phase2-verified-2026-11-29",
+    "commit": "dc5337f13eba950402f7b7a3b0774c5637db7478",
+    "checks": "https://github.com/arwadsabahat1/DermaSoul-AI/actions/runs/46295056809",
+    "backend_tests": 360,
+    "browser_tests": 38
+  },
+  "model_artifacts": [
+    {
+      "path": "backend/app/ml/ml_models/diagnosis_model_optimized.pth",
+      "size_bytes": 43453387,
+      "sha256": "121bdb54c5592c8d1bef7dc2b1673357e0de549023d1ab9595fb36ebe7cc4501"
+    },
+    {
+      "path": "backend/app/ml/ml_models/skin_type_model.pth",
+      "size_bytes": 26504215,
+      "sha256": "58630c92b09c1db58753137062d621f5115a8e70075be7086e6e10af73cf3ffb"
+    }
+  ],
+  "compatibility": {
+    "schema_changed_between_these_checkpoints": false,
+    "models_changed_between_these_checkpoints": false,
+    "runtime_database_role": "dermasoul_runtime",
+    "runtime_config": "Preserve the host's private production.env plus api.env/worker.env. Never copy repository examples or local development credentials over them. Phase 1 accepts the extra SERVICE_ROLE field without needing it.",
+    "schema_check": "From the selected release backend with its runtime environment: python -B -m app.scripts.check_runtime_database",
+    "warning": "The schema check verifies required tables and columns, not all semantic data or constraint compatibility. Reassess before every rollback after a schema change."
+  },
+  "host_recovery_steps": [
+    "Record the actual deployed commit and preserve its built frontend, Python environment, dependencies and model identities before replacing it.",
+    "Quiet incoming traffic and stop API/worker writes safely. Preserve a verified paired database/uploads backup and its separate off-host decryption key.",
+    "Prepare the selected verified checkpoint in a separate release directory; never reset a running checkout or select the older main branch as an assumed safe rollback.",
+    "Verify schema compatibility and model fingerprints using the selected release. Abort if compatibility is not established; do not run destructive down-migrations.",
+    "Keep the same private production secrets, runtime database identity, persistent uploads and model assets. Retain older hashed frontend assets for open browser tabs.",
+    "Switch the host's release reference, restart the API and worker with their matching environments, then verify health, worker readiness, sessions and patient/doctor/admin journeys before reopening traffic."
+  ],
+  "automatic_database_restore": false,
+  "host_rollback_verified": false,
+  "limits": "Git checkpoints preserve source and tracked models, not live medical records, uploads, production secrets or a full deployed environment. Database restoration is a separate, explicitly reviewed recovery operation into a new empty database."
+}

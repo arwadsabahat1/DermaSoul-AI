@@ -114,7 +114,7 @@ export function ConsultationsPage() {
   }
 
   const sortedTimeline = useMemo(() => {
-    return [...items].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    return [...items].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [items]);
 
   const pageIndex = Math.floor(offset / PAGE);
@@ -122,15 +122,15 @@ export function ConsultationsPage() {
   const canLoadMoreTimeline = items.length < total && viewMode === "timeline";
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
+    <div className="ds-history mx-auto max-w-5xl space-y-8">
       <PageHeader
-        eyebrow="Consultation ledger"
-        title="Everything we’ve reflected on together"
-        description="Switch between timeline and grid views. Timeline emphasizes progression over time; grid is best for quick scanning."
+        eyebrow="Your saved assessments"
+        title="Assessment history"
+        description="Browse your saved assessments, newest first. Switch between timeline and grid views, or compare two records."
       />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-forest-900/55">
+        <p className="text-sm text-forest-900/80">
           {loading && items.length === 0 ? (
             "Fetching…"
           ) : viewMode === "grid" ? (
@@ -145,7 +145,7 @@ export function ConsultationsPage() {
             onClick={toggleCompareMode}
             aria-pressed={compareMode}
             className={`inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-sm font-semibold transition ${
-              compareMode ? "border-teal bg-teal text-white" : "border-card-border bg-white/70 text-forest-900/70 hover:bg-white"
+              compareMode ? "border-teal bg-teal text-white" : "border-card-border bg-white/70 text-forest-900/80 hover:bg-white"
             }`}
           >
             <GitCompareArrows className="h-4 w-4" aria-hidden />
@@ -156,7 +156,7 @@ export function ConsultationsPage() {
               type="button"
               onClick={() => switchView("timeline")}
               className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                viewMode === "timeline" ? "bg-teal text-white shadow-card" : "text-forest-900/65 hover:bg-white"
+                viewMode === "timeline" ? "bg-teal text-white shadow-card" : "text-forest-900/80 hover:bg-white"
               }`}
               aria-pressed={viewMode === "timeline"}
             >
@@ -166,7 +166,7 @@ export function ConsultationsPage() {
               type="button"
               onClick={() => switchView("grid")}
               className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                viewMode === "grid" ? "bg-teal text-white shadow-card" : "text-forest-900/65 hover:bg-white"
+                viewMode === "grid" ? "bg-teal text-white shadow-card" : "text-forest-900/80 hover:bg-white"
               }`}
               aria-pressed={viewMode === "grid"}
             >
@@ -184,7 +184,7 @@ export function ConsultationsPage() {
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
-              <span className="px-2 text-sm text-forest-900/70">
+              <span className="px-2 text-sm text-forest-900/80">
                 Page {pageIndex + 1} / {pages}
               </span>
               <button
@@ -224,11 +224,11 @@ export function ConsultationsPage() {
 
       {viewMode === "timeline" ? (
         <GlassCard className="relative overflow-hidden p-4 md:p-6">
-          <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.35em] text-forest-900/38">History strip</p>
+          <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.35em] text-forest-900/80">History strip</p>
           {sortedTimeline.length === 0 && loading ? (
-            <p className="text-forest-900/55">Loading your timeline…</p>
+            <p className="text-forest-900/80">Loading your timeline…</p>
           ) : sortedTimeline.length === 0 ? (
-            <p className="text-forest-900/65">No consultations yet — start in the analyzer.</p>
+            <p className="text-forest-900/80">No consultations yet — start in the analyzer.</p>
           ) : (
             <>
               <div className="relative">
@@ -236,7 +236,7 @@ export function ConsultationsPage() {
                   aria-hidden
                   className="pointer-events-none absolute left-8 top-19 right-4 h-0.75 rounded-full bg-teal/20 md:left-1/2 md:right-auto md:w-[calc(100%-4rem)] md:-translate-x-1/2"
                 />
-                <ul className="flex snap-x gap-6 overflow-x-auto pb-3 pt-1 [-ms-overflow-style:none] [scrollbar-width:none] md:justify-center [&::-webkit-scrollbar]:hidden">
+                <ul aria-label="Assessment timeline" tabIndex={0} className="flex snap-x justify-start gap-6 overflow-x-auto pb-3 pt-1 focus-visible:outline-2 focus-visible:outline-teal">
                   {sortedTimeline.map((item) => (
                     <li key={item.id} className="relative flex w-31 shrink-0 snap-start flex-col md:w-35">
                       <Link
@@ -253,10 +253,10 @@ export function ConsultationsPage() {
                         <p className="line-clamp-2 text-center text-[11px] font-semibold leading-tight text-forest-900 group-hover:text-teal">
                           {item.predicted_disease}
                         </p>
-                        <p className="mt-2 text-center text-[9px] uppercase tracking-wide text-forest-900/42">
+                        <p className="mt-2 text-center text-[9px] uppercase tracking-wide text-forest-900/80">
                           {item.risk_level}
                         </p>
-                        <time className="mt-2 text-center text-[10px] text-forest-900/42" dateTime={item.created_at}>
+                        <time className="mt-2 text-center text-[10px] text-forest-900/80" dateTime={item.created_at}>
                           {new Date(item.created_at).toLocaleDateString(undefined, {
                             month: "short",
                             day: "numeric",
@@ -272,7 +272,7 @@ export function ConsultationsPage() {
                           className={`mt-2 rounded-lg border px-2 py-1.5 text-[10px] font-semibold transition ${
                             compareIds.includes(item.id)
                               ? "border-teal bg-teal text-white"
-                              : "border-card-border bg-white/70 text-forest-900/70 hover:border-teal/40"
+                              : "border-card-border bg-white/70 text-forest-900/80 hover:border-teal/40"
                           }`}
                         >
                           {compareIds.includes(item.id) ? "Selected" : "Select to compare"}
@@ -283,7 +283,7 @@ export function ConsultationsPage() {
                 </ul>
               </div>
               {loading && items.length > 0 ? (
-                <p className="mt-3 text-center text-xs text-forest-900/45">Loading…</p>
+                <p className="mt-3 text-center text-xs text-forest-900/80">Loading…</p>
               ) : null}
               <div className="mt-6 flex justify-center">
                 <button
@@ -295,8 +295,8 @@ export function ConsultationsPage() {
                   Load older consultations
                 </button>
               </div>
-              <p className="mt-3 text-center text-[11px] text-forest-900/42">
-                Scroll sideways on narrow screens · tap a tile for full dossier
+              <p className="mt-3 text-center text-[11px] text-forest-900/80">
+                Scroll sideways on narrow screens · tap a tile to open the assessment
               </p>
             </>
           )}
@@ -312,8 +312,8 @@ export function ConsultationsPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-lg font-semibold text-forest-900">{item.predicted_disease}</p>
-                  <p className="text-xs capitalize text-forest-900/45">{item.predicted_skin_type}</p>
-                  <p className="mt-2 text-xs text-forest-900/40">{new Date(item.created_at).toLocaleString()}</p>
+                  <p className="text-xs capitalize text-forest-900/80">{item.predicted_skin_type}</p>
+                  <p className="mt-2 text-xs text-forest-900/80">{new Date(item.created_at).toLocaleString()}</p>
                   <span
                     className={`mt-3 inline-flex rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wide ${riskStyles(item.risk_level)}`}
                   >
@@ -329,7 +329,7 @@ export function ConsultationsPage() {
                     className={`mt-3 inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
                       compareIds.includes(item.id)
                         ? "border-teal bg-teal text-white"
-                        : "border-card-border bg-white/70 text-forest-900/70 hover:border-teal/40"
+                        : "border-card-border bg-white/70 text-forest-900/80 hover:border-teal/40"
                     }`}
                   >
                     {compareIds.includes(item.id) ? "Selected for comparison" : "Select to compare"}
@@ -346,7 +346,7 @@ export function ConsultationsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="comparison-heading" className="text-2xl font-semibold text-forest-900">Consultation comparison</h2>
-              <p className="mt-1 text-sm text-forest-900/60">A side-by-side view of the information saved at each visit.</p>
+              <p className="mt-1 text-sm text-forest-900/80">A side-by-side view of the information saved at each visit.</p>
             </div>
             <button
               type="button"
@@ -360,7 +360,7 @@ export function ConsultationsPage() {
             This comparison describes stored records only. Differences in an AI category, confidence score, or triage
             level do not show clinical improvement or worsening. A qualified clinician can assess changes in your skin.
           </StateBanner>
-          {compareLoading ? <p className="text-sm text-forest-900/60">Loading selected consultations…</p> : null}
+          {compareLoading ? <p className="text-sm text-forest-900/80">Loading selected consultations…</p> : null}
           {compareError ? <StateBanner tone="error">{compareError}</StateBanner> : null}
           {compareRecords.length === 2 ? (
             <div className="grid gap-4 lg:grid-cols-2">
@@ -368,7 +368,7 @@ export function ConsultationsPage() {
                 <GlassCard key={record.id} className="space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-forest-900/45">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-forest-900/80">
                         {new Date(record.created_at).toLocaleString()}
                       </p>
                       <h3 className="mt-1 text-xl font-semibold text-forest-900">{record.predicted_disease}</h3>
@@ -378,22 +378,22 @@ export function ConsultationsPage() {
                     </span>
                   </div>
                   <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                    <div><dt className="text-xs uppercase tracking-wide text-forest-900/45">Model score</dt><dd className="mt-1 font-medium text-forest-900">{(record.disease_confidence * 100).toFixed(1)}% · {record.disease_confidence_level}</dd></div>
-                    <div><dt className="text-xs uppercase tracking-wide text-forest-900/45">Estimated skin type</dt><dd className="mt-1 capitalize font-medium text-forest-900">{record.predicted_skin_type} · {(record.skin_type_confidence * 100).toFixed(0)}%</dd></div>
-                    <div><dt className="text-xs uppercase tracking-wide text-forest-900/45">Reported duration</dt><dd className="mt-1 font-medium text-forest-900">{record.duration || record.extracted_duration || "Not recorded"}</dd></div>
-                    <div><dt className="text-xs uppercase tracking-wide text-forest-900/45">Reported severity</dt><dd className="mt-1 font-medium capitalize text-forest-900">{record.severity || record.inferred_severity || "Not recorded"}</dd></div>
+                    <div><dt className="text-xs uppercase tracking-wide text-forest-900/80">Model score</dt><dd className="mt-1 font-medium text-forest-900">{(record.disease_confidence * 100).toFixed(1)}% · {record.disease_confidence_level}</dd></div>
+                    <div><dt className="text-xs uppercase tracking-wide text-forest-900/80">Estimated skin type</dt><dd className="mt-1 capitalize font-medium text-forest-900">{record.predicted_skin_type} · {(record.skin_type_confidence * 100).toFixed(0)}%</dd></div>
+                    <div><dt className="text-xs uppercase tracking-wide text-forest-900/80">Reported duration</dt><dd className="mt-1 font-medium text-forest-900">{record.duration || record.extracted_duration || "Not recorded"}</dd></div>
+                    <div><dt className="text-xs uppercase tracking-wide text-forest-900/80">Reported severity</dt><dd className="mt-1 font-medium capitalize text-forest-900">{record.severity || record.inferred_severity || "Not recorded"}</dd></div>
                   </dl>
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-forest-900/45">Symptoms and notes</p>
-                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-forest-900/75">{record.symptoms || "No symptom text saved."}</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-forest-900/80">Symptoms and notes</p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-forest-900/80">{record.symptoms || "No symptom text saved."}</p>
                   </div>
                   {record.red_flags?.length ? (
                     <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-950">
                       <p className="font-semibold">Recorded warning indicators</p>
                       <ul className="mt-1 list-disc pl-5">{record.red_flags.map((flag) => <li key={flag}>{flag.replaceAll("_", " ")}</li>)}</ul>
                     </div>
-                  ) : <p className="text-xs text-forest-900/50">No warning indicators were recorded for this consultation.</p>}
-                  <p className="border-t border-card-border pt-3 text-sm leading-relaxed text-forest-900/65">{record.doctor_warning}</p>
+                  ) : <p className="text-xs text-forest-900/80">No warning indicators were recorded for this consultation.</p>}
+                  <p className="border-t border-card-border pt-3 text-sm leading-relaxed text-forest-900/80">{record.doctor_warning}</p>
                   <Link to={`/app/consultations/${record.id}`} className="inline-flex text-sm font-semibold text-teal hover:text-teal-strong">Open full consultation →</Link>
                 </GlassCard>
               ))}
@@ -405,7 +405,7 @@ export function ConsultationsPage() {
       {!loading && items.length === 0 && viewMode === "grid" ? (
         <EmptyState
           title="No consultations yet"
-          body="Start in Analyze to create your first dossier. Entries will appear here automatically."
+          body="Start a new analysis to create your first assessment. Saved assessments will appear here automatically."
           actions={
             <Link to="/app/analyze" className="inline-block font-medium text-sage-700">
               Open analyzer →

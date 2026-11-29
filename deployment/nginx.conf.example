@@ -1,0 +1,65 @@
+# Single Linux host option, included inside nginx's http context.
+# Replace YOUR_DOMAIN/certificate paths. nginx -t and actual TLS checks are required before enabling.
+# Store only built public frontend assets under shared/frontend/assets; retain previous hashed assets for older tabs/rollback.
+log_format dermasoul_safe '$request_method $status $body_bytes_sent $request_time';
+map "$status:$uri" $dermasoul_cache {
+    default "no-cache";
+    ~^(200|304):/assets/ "public, max-age=31536000, immutable";
+    ~^[0-9]+:/api/ "private, no-store";
+}
+server {
+    listen 80;
+    server_name YOUR_DOMAIN;
+    return 308 https://YOUR_DOMAIN$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name YOUR_DOMAIN;
+    ssl_certificate /etc/letsencrypt/live/YOUR_DOMAIN/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/YOUR_DOMAIN/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_tokens off;
+    root /srv/dermasoul/current/frontend/dist;
+    client_max_body_size 11m;
+    client_body_timeout 30s;
+    send_timeout 30s;
+    # Keep all add_header directives at one level to avoid nginx inheritance surprises.
+    add_header Cache-Control $dermasoul_cache always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;
+    add_header Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()" always;
+    # Frontend index.html also carries the build's CSP meta tag. Keep API same-origin in this arrangement.
+    access_log /var/log/nginx/dermasoul_access.log dermasoul_safe;
+    # Request error logs can contain raw query strings (including reset/verification tokens).
+    # Use safe access-status metrics and backend privacy-filtered errors; nginx startup errors remain in service logs.
+    error_log /dev/null crit;
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types application/javascript text/css application/json image/svg+xml;
+    location ^~ /api/ {
+        gzip off;
+        proxy_pass http://127.0.0.1:8010;
+        proxy_set_header Host $host;
+        # Overwrite client-supplied forwarding headers at this direct public edge.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_hide_header Cache-Control;
+        proxy_read_timeout 60s;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 30s;
+        proxy_cache off;
+        proxy_no_cache 1;
+        # Do not retry POSTs after an ambiguous upstream response.
+        proxy_next_upstream off;
+    }
+    location = /health { allow 127.0.0.1; deny all; proxy_pass http://127.0.0.1:8010; }
+    location = /ready { allow 127.0.0.1; deny all; proxy_pass http://127.0.0.1:8010; }
+    location ^~ /assets/ { root /srv/dermasoul/shared/frontend; try_files $uri =404; }
+    location ^~ /fonts/ { try_files $uri =404; }
+    location ~ /\. { deny all; }
+    location / { try_files $uri $uri/ /index.html; }
+}

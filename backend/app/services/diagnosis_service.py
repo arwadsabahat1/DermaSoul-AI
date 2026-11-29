@@ -36,4 +36,8 @@ def run_image_diagnosis(image: Image.Image) -> dict:
     return {
         **disease_result,
         **skin_type_result,
+        "model_artifacts": {
+            "disease_model": disease_model.artifact_identity,
+            "skin_type_model": skin_type_model.artifact_identity,
+        },
     }

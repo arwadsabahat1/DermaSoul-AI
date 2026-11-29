@@ -17,5 +17,5 @@ export function StateBanner({
   children: ReactNode;
   className?: string;
 }) {
-  return <div className={`rounded-xl border px-4 py-3 text-sm ${toneClasses[tone]} ${className}`.trim()}>{children}</div>;
+  return <div role={tone === "error" ? "alert" : "status"} data-tone={tone} className={`ds-state-banner rounded-xl border px-4 py-3 text-sm ${toneClasses[tone]} ${className}`.trim()}>{children}</div>;
 }

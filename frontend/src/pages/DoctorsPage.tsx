@@ -1,74 +1,36 @@
-import { useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { ArrowUpRight, Languages, MapPin, Search, Stethoscope, Video } from "lucide-react";
-import { fetchDermatologists } from "../api/dermatologists";
-import type { Dermatologist } from "../types/models";
+import { fetchDermatologistPage } from "../api/dermatologists";
 import { GlassCard } from "../components/ui/GlassCard";
 import { PageHeader } from "../components/ui/PageHeader";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Skeleton } from "../components/ui/Skeleton";
 import { StateBanner } from "../components/ui/StateBanner";
-import { getApiErrorMessage } from "../lib/errors";
+
+import { useCatalog } from "../hooks/useCatalog";
+import { CatalogPager } from "../components/ui/CatalogPager";
 
 export function DoctorsPage() {
-  const [rows, setRows] = useState<Dermatologist[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [telemedicineOnly, setTelemedicineOnly] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        setLoadError(null);
-        const data = await fetchDermatologists(false);
-        if (!cancelled) setRows(data);
-      } catch (e) {
-        if (!cancelled) {
-          const message = getApiErrorMessage(e, "Could not load dermatologists.");
-          setLoadError(message);
-          toast.error(message);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const filteredRows = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return rows.filter((doctor) => {
-      if (telemedicineOnly && !doctor.telemedicine_available) return false;
-      if (!needle) return true;
-      const searchable = [
-        doctor.full_name,
-        doctor.clinic_name,
-        doctor.city,
-        doctor.country,
-        doctor.specialties,
-        doctor.supported_conditions,
-        doctor.specialty_tags,
-        doctor.languages,
-      ].filter(Boolean).join(" ").toLowerCase();
-      return searchable.includes(needle);
-    });
-  }, [rows, search, telemedicineOnly]);
+  const catalog = useCatalog(fetchDermatologistPage, { search, telemedicine_only: telemedicineOnly });
+  const { items: rows, loading, error: loadError } = catalog;
+  const filteredRows = rows;
 
   function listValues(value: string | null | undefined) {
     return value?.split(/[,;|\n]/).map((item) => item.trim()).filter(Boolean) ?? [];
   }
 
   return (
-    <div className="space-y-6 pb-10">
+    <div className="ds-doctors space-y-6 pb-10">
       <PageHeader
         eyebrow="Dermatology support"
         title="Find the right next conversation"
         description="Explore listed dermatology providers by location, specialty, or telemedicine availability. Contact a provider to confirm credentials, services, and appointment details."
       />
+      <StateBanner>To request a review inside DermaSoul, <Link to="/app/consultations" className="font-semibold underline">open a saved consultation</Link> and choose an approved doctor under “Request a dermatologist review”. The directory’s booking and contact options remain available.</StateBanner>
       <GlassCard className="overflow-visible border-teal/15 bg-linear-to-br from-white via-white to-teal/4 p-5 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -77,7 +39,7 @@ export function DoctorsPage() {
           </div>
           {!loading ? (
             <span className="rounded-full bg-teal/10 px-3 py-1.5 text-xs font-semibold text-teal-deep" aria-live="polite">
-              {filteredRows.length} {filteredRows.length === 1 ? "provider" : "providers"}
+              {catalog.total} {catalog.total === 1 ? "provider" : "providers"}
             </span>
           ) : null}
         </div>
@@ -85,13 +47,13 @@ export function DoctorsPage() {
           <label className="text-sm font-semibold text-forest-900">
             Search by name, location, specialty, condition, or language
             <span className="relative mt-1.5 block">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-900/45" aria-hidden />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-900/80" aria-hidden />
             <input
-              type="search"
+              type="search" maxLength={200}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="e.g. acne, Islamabad, telemedicine"
-              className="w-full rounded-xl border border-card-border bg-white py-3 pl-10 pr-3 text-sm font-normal text-forest-900 placeholder:text-forest-900/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-deep"
+              className="w-full rounded-xl border border-card-border bg-white py-3 pl-10 pr-3 text-sm font-normal text-forest-900 placeholder:text-forest-900/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-deep"
             />
             </span>
           </label>
@@ -116,7 +78,8 @@ export function DoctorsPage() {
           </button>
         ) : null}
       </GlassCard>
-      {loadError ? <StateBanner tone="error">{loadError}</StateBanner> : null}
+      <CatalogPager {...catalog} onPageChange={catalog.setOffset} />
+      {loadError ? <StateBanner tone="error">{loadError} <button onClick={catalog.reload} className="font-semibold underline">Retry directory</button></StateBanner> : null}
       {loading ? (
         <div className="grid gap-5 md:grid-cols-2" aria-label="Loading provider directory">
           {Array.from({ length: 4 }).map((_, index) => (
@@ -135,7 +98,7 @@ export function DoctorsPage() {
             const languages = listValues(doctor.languages);
             const initials = doctor.full_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
             return (
-              <article key={doctor.id} className="group h-full">
+              <article key={doctor.id} className="ds-provider-card group h-full" data-reveal>
                 <GlassCard className="flex h-full flex-col p-0 transition duration-200 hover:-translate-y-1 hover:border-teal/25 hover:shadow-lg">
                   <div className="flex items-start gap-4 p-5 pb-4">
                     <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-teal to-teal-deep text-lg font-bold text-white shadow-sm">
@@ -146,8 +109,8 @@ export function DoctorsPage() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="truncate text-xl font-semibold text-forest-900">{doctor.full_name}</h3>
-                      <p className="mt-0.5 text-sm text-forest-900/75">{doctor.clinic_name || "Independent practice"}</p>
-                      <p className="mt-2 flex items-center gap-1.5 text-sm text-forest-900/70">
+                      <p className="mt-0.5 text-sm text-forest-900/80">{doctor.clinic_name || "Independent practice"}</p>
+                      <p className="mt-2 flex items-center gap-1.5 text-sm text-forest-900/80">
                         <MapPin className="h-4 w-4 shrink-0 text-teal" aria-hidden />
                         {location || "Location not specified"}
                       </p>
@@ -175,7 +138,7 @@ export function DoctorsPage() {
 
                     {specialties.length ? (
                       <div className="mt-4">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-forest-900/50">Specialties</p>
+                        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-forest-900/80">Specialties</p>
                         <ul className="mt-2 flex flex-wrap gap-2">
                           {specialties.map((specialty) => (
                             <li key={specialty} className="rounded-lg border border-card-border bg-white px-2.5 py-1 text-xs font-medium text-forest-900/80">
@@ -187,7 +150,7 @@ export function DoctorsPage() {
                     ) : null}
 
                     {languages.length ? (
-                      <p className="mt-3 flex items-start gap-2 text-sm text-forest-900/70">
+                      <p className="mt-3 flex items-start gap-2 text-sm text-forest-900/80">
                         <Languages className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden />
                         <span><span className="font-medium text-forest-900">Languages:</span> {languages.join(", ")}</span>
                       </p>
@@ -211,7 +174,7 @@ export function DoctorsPage() {
                       </a>
                     ) : null}
                     {!doctor.booking_url && !doctor.contact_email && !doctor.contact_phone ? (
-                      <p className="text-sm text-forest-900/65">Contact details are not listed. Ask the directory administrator for current information.</p>
+                      <p className="text-sm text-forest-900/80">Contact details are not listed. Ask the directory administrator for current information.</p>
                     ) : null}
                   </div>
                 </GlassCard>
@@ -220,10 +183,10 @@ export function DoctorsPage() {
           })}
         </div>
       ) : null}
-      {!loading && rows.length === 0 ? (
-        <EmptyState title="No dermatologists listed yet" body="Ask an administrator to add dermatology referrals." />
+      {!loading && !loadError && catalog.total === 0 ? (
+        <EmptyState title={search || telemedicineOnly ? "No matching providers" : "No dermatologists listed yet"} body={search || telemedicineOnly ? "Try a different search term or clear the telemedicine filter." : "Ask an administrator to add dermatology referrals."} />
       ) : null}
-      {!loading && rows.length > 0 && filteredRows.length === 0 ? (
+      {!loading && !loadError && catalog.total > 0 && filteredRows.length === 0 ? (
         <EmptyState title="No matching providers" body="Try a different search term or clear the telemedicine filter." />
       ) : null}
     </div>

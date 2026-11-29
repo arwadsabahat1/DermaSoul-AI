@@ -1,12 +1,15 @@
 from sqlalchemy.orm import Session
 
 from app.models.consultation import Consultation
+from app.models.consultation_model_artifact import ConsultationModelArtifact
 
 
 def save_consultation_result(
     db: Session,
     user_id: str,
-    result: dict
+    result: dict,
+    *,
+    commit: bool = True,
 ) -> Consultation:
     consultation = Consultation(
         user_id=user_id,
@@ -69,6 +72,7 @@ def save_consultation_result(
         retrieval_trace=result.get("retrieval_trace"),
         retrieval_confidence=result.get("retrieval_confidence"),
         retrieval_metrics=result.get("retrieval_metrics"),
+        retrieval_status=result.get("retrieval_status"),
 
         recommendations=result.get("recommendations"),
         recommendation_safety_note=result.get("recommendation_safety_note"),
@@ -86,7 +90,20 @@ def save_consultation_result(
     )
 
     db.add(consultation)
-    db.commit()
-    db.refresh(consultation)
+    artifacts = result.get("model_artifacts")
+    if artifacts:
+        # The existing consultation table stays untouched. Both the assessment
+        # and its provenance commit or roll back in the same transaction.
+        db.flush()
+        for name in ("disease_model", "skin_type_model"):
+            identity = artifacts.get(name)
+            if identity:
+                db.add(ConsultationModelArtifact(consultation_id=consultation.id,
+                    model_name=name, identity=identity))
+    if commit:
+        db.commit()
+        db.refresh(consultation)
+    else:
+        db.flush()
 
     return consultation

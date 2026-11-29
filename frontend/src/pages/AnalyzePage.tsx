@@ -3,12 +3,14 @@ import {
   type DragEvent,
   type FormEvent,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   Camera,
@@ -28,10 +30,13 @@ import { Button } from "../components/ui/Button";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Skeleton, SkeletonLines } from "../components/ui/Skeleton";
 import { StateBanner } from "../components/ui/StateBanner";
-import { analyzeDiagnosis } from "../api/diagnosis";
+import { RetrievalNotice } from "../components/ui/RetrievalNotice";
+import { analyzeDiagnosis, fetchAnalysisJob, fetchAnalysisJobs, fetchAnalysisResult, type AnalysisJob } from "../api/diagnosis";
+import { AnalysisJobs, analysisStatusLabel } from "../components/AnalysisJobs";
 import type { DiagnosisResponse } from "../types/models";
 import { getApiErrorMessage } from "../lib/errors";
 import { riskStyles } from "../lib/risk";
+import { useUnsavedChanges } from "../contexts/DraftContext";
 
 const fitzOptions = ["", "I", "II", "III", "IV", "V", "VI"] as const;
 const skinToneOptions = [
@@ -63,18 +68,34 @@ const fieldClass =
   "mt-2 w-full rounded-xl border border-card-border bg-page px-4 py-3 text-sm text-slate-text outline-none transition focus-visible:border-teal-deep focus-visible:ring-2 focus-visible:ring-teal-deep/40";
 
 function HelpTooltip({ text, label }: { text: string; label: string }) {
+  const id = useId();
+  const [position, setPosition] = useState<{ left: number; top: number; width: number } | null>(null);
+  const show = (element: HTMLElement) => {
+    const box = element.getBoundingClientRect();
+    const width = Math.min(256, window.innerWidth - 32);
+    setPosition({ width, left: Math.max(16, Math.min(box.left, window.innerWidth - width - 16)), top: Math.max(16, Math.min(box.bottom + 8, window.innerHeight - 140)) });
+  };
+  useEffect(() => {
+    if (!position) return;
+    const close = () => setPosition(null);
+    window.addEventListener("scroll", close, true); window.addEventListener("resize", close);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [Boolean(position)]);
   return (
     <span className="relative inline-flex">
       <button
         type="button"
-        className="group inline-flex h-4 w-4 items-center justify-center rounded-full text-teal-deep/80 transition hover:text-teal-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/30"
+        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-teal-deep transition hover:text-teal-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/30"
         aria-label={label}
+        aria-describedby={position ? id : undefined}
+        onFocus={event => show(event.currentTarget)} onMouseEnter={event => show(event.currentTarget)}
+        onClick={event => show(event.currentTarget)} onBlur={() => setPosition(null)}
+        onMouseLeave={event => { if (document.activeElement !== event.currentTarget) setPosition(null); }}
+        onKeyDown={event => { if (event.key === "Escape") setPosition(null); }}
       >
         <CircleHelp className="h-4 w-4" aria-hidden />
-        <span className="pointer-events-none absolute left-1/2 top-[calc(100%+0.45rem)] z-20 w-56 -translate-x-1/2 rounded-lg border border-card-border bg-white px-2.5 py-2 text-left text-[11px] font-medium normal-case leading-relaxed text-slate-text opacity-0 shadow-card transition duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
-          {text}
-        </span>
       </button>
+      {position && createPortal(<span id={id} role="tooltip" style={{ position: "fixed", ...position }} className="pointer-events-none z-50 rounded-lg border border-card-border bg-white p-3 text-left text-xs font-medium leading-relaxed text-slate-text shadow-card">{text}</span>, document.body)}
     </span>
   );
 }
@@ -96,12 +117,66 @@ export function AnalyzePage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<DiagnosisResponse | null>(null);
   const [drag, setDrag] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [job, setJob] = useState<AnalysisJob | null>(null);
+  const [jobError, setJobError] = useState<string | null>(null);
+  const [jobsRevision, setJobsRevision] = useState(0);
+  const submission = useRef<{ fingerprint: string; key: string } | null>(null);
+  const isQueued = job?.status === "queued" || job?.status === "processing";
+  const selectedJobId = searchParams.get("job");
+  useUnsavedChanges(!job && !selectedJobId && Boolean(file || symptoms || affectedArea || recentChanges || duration || severity || medicalHistory));
+
+  useEffect(() => {
+    let active = true;
+    if (selectedJobId) return;
+    void fetchAnalysisJobs().then(({ items }) => {
+      const pending = items.find(item => ["queued", "processing"].includes(item.status));
+      if (active && pending) setSearchParams({ job: pending.id }, { replace: true });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [selectedJobId, setSearchParams]);
+
+  useEffect(() => {
+    if (!selectedJobId) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setResult(null); setJobError(null);
+    async function poll() {
+      try {
+        const next = await fetchAnalysisJob(selectedJobId!);
+        if (!active) return;
+        setJob(next); setJobError(null);
+        if (next.status === "completed") {
+          try {
+            const data = await fetchAnalysisResult(next.id);
+            if (active) { setResult(data); setJobsRevision(value => value + 1); }
+          } catch (error) {
+            if (active) {
+              setJobError(getApiErrorMessage(error, "Open the saved assessment to see your results."));
+              const status = (error as { response?: { status?: number } }).response?.status;
+              if (!status || ![401, 403, 404, 410].includes(status)) timer = setTimeout(() => void poll(), 5000);
+            }
+          }
+          return;
+        }
+        if (next.status === "failed") { setJobsRevision(value => value + 1); return; }
+      } catch (error) {
+        if (!active) return;
+        const status = (error as { response?: { status?: number } }).response?.status;
+        setJobError(getApiErrorMessage(error, "Updates are temporarily unavailable. Your saved request will keep its place."));
+        if (status && [401, 403, 404].includes(status)) { setJob(null); return; }
+      }
+      if (active) timer = setTimeout(() => void poll(), document.visibilityState === "hidden" ? 15_000 : 2500);
+    }
+    void poll();
+    return () => { active = false; if (timer) clearTimeout(timer); };
+  }, [selectedJobId]);
 
   const previewUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   const canAnalyze = Boolean(file && symptoms.trim().length >= 5);
   const resultHasUrgentFlags = Boolean(result?.red_flags?.length);
   const resultIsHighRisk = result?.risk_level.trim().toLowerCase() === "high";
-  const urgentSafety = resultHasUrgentFlags || resultIsHighRisk;
+  const urgentSafety = resultHasUrgentFlags || resultIsHighRisk || result?.urgency_class?.trim().toLowerCase() === "high";
 
   useEffect(() => {
     return () => {
@@ -112,8 +187,7 @@ export function AnalyzePage() {
   function onPickFile(ev: ChangeEvent<HTMLInputElement>) {
     const f = ev.target.files?.[0];
     if (f) {
-      setFile(f);
-      setResult(null);
+      selectFile(f);
     }
     ev.target.value = "";
   }
@@ -123,13 +197,18 @@ export function AnalyzePage() {
     setDrag(false);
     const f = ev.dataTransfer.files?.[0];
     if (f) {
-      setFile(f);
-      setResult(null);
+      selectFile(f);
     }
+  }
+  function selectFile(next: File) {
+    if (!["image/jpeg", "image/png"].includes(next.type)) { toast.error("Choose a JPG or PNG image."); return; }
+    if (next.size > 10 * 1024 * 1024) { toast.error("Choose an image smaller than 10 MB."); return; }
+    setFile(next); setResult(null);
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy || isQueued) return;
     if (!file) {
       toast.error("Please select a skin photograph (JPG or PNG).");
       return;
@@ -155,9 +234,12 @@ export function AnalyzePage() {
 
     setBusy(true);
     try {
-      const data = await analyzeDiagnosis(fd);
-      setResult(data);
-      toast.success("Assessment ready — review calmly below.");
+      const fingerprint = JSON.stringify([...fd.entries()].map(([key, value]) => [key, typeof value === "string" ? value : [value.name, value.size, value.lastModified]]));
+      if (submission.current?.fingerprint !== fingerprint) submission.current = { fingerprint, key: crypto.randomUUID() };
+      const data = await analyzeDiagnosis(fd, submission.current.key);
+      setJob(data); setResult(null); setJobError(null); setJobsRevision(value => value + 1);
+      setSearchParams({ job: data.id }, { replace: true });
+      toast.success("Analysis submitted. You can leave this page and return later.");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Analysis could not finish."));
@@ -170,7 +252,7 @@ export function AnalyzePage() {
   return (
     <div className="mx-auto max-w-7xl space-y-8 pb-16">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {busy ? "Analysis in progress. Please wait while your image and symptom information are reviewed." : ""}
+        {busy ? "Uploading your analysis request." : isQueued ? `Analysis ${analysisStatusLabel(job.status).toLowerCase()}. You can return later.` : ""}
         {!busy && result ? `Analysis complete. Results are ready. ${urgentSafety ? "Urgent safety guidance is available at the start of the results." : "Review the guidance at the start of the results."}` : ""}
       </div>
       <PageHeader
@@ -179,7 +261,7 @@ export function AnalyzePage() {
         description="Upload a clear image, add symptom context, and review an educational AI-assisted overview with transparent confidence bands."
         className="mb-5"
       />
-      <section className="relative overflow-hidden rounded-2xl border border-white/10 bg-linear-to-br from-teal via-teal-strong to-teal-deep p-6 text-white shadow-card md:p-10">
+      <section className="ds-analysis-intro relative overflow-hidden rounded-2xl border border-white/10 text-white shadow-card">
         <div
           aria-hidden
           className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-white/10 blur-3xl"
@@ -255,15 +337,16 @@ export function AnalyzePage() {
               </div>
             </section>
 
+            <RetrievalNotice status={result.retrieval_status} />
             <GlassCard className="border-teal/20 bg-linear-to-br from-card via-page to-teal/6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <p className="text-sm text-slate-text/60">AI-estimated category · not a diagnosis</p>
+                  <p className="text-sm text-slate-text/80">AI-estimated category · not a diagnosis</p>
                   <p className="text-3xl font-semibold text-teal-deep" style={{ fontFamily: "var(--font-display)" }}>
                     {result.predicted_disease}
                   </p>
-                  <p className="mt-1 text-sm text-slate-text/65">
-                    Confidence {(result.disease_confidence * 100).toFixed(1)}% · {result.disease_confidence_level}
+                  <p className="mt-1 text-sm text-slate-text/80">
+                    Model score {(result.disease_confidence * 100).toFixed(1)}% · {result.disease_confidence_level}
                   </p>
                 </div>
                 <span className={`rounded-full px-4 py-1.5 text-xs font-semibold ${riskStyles(result.risk_level)}`}>
@@ -272,13 +355,13 @@ export function AnalyzePage() {
               </div>
               <div className="mt-4 rounded-xl border border-card-border bg-white/65 p-4">
                 <p className="text-sm font-semibold text-slate-text">How to read this result</p>
-                <p className="mt-1 text-sm leading-relaxed text-slate-text/70">
+                <p className="mt-1 text-sm leading-relaxed text-slate-text/80">
                   The confidence score describes the model output; it is not the probability that you have this
                   condition and does not confirm a diagnosis. A clinician may reach a different conclusion after an
                   examination.
                 </p>
                 {result.llm_confidence_statement ? (
-                  <p className="mt-2 text-sm leading-relaxed text-slate-text/70">{result.llm_confidence_statement}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-text/80">{result.llm_confidence_statement}</p>
                 ) : null}
               </div>
               <details className="mt-4 rounded-xl border border-card-border bg-white/55 p-4">
@@ -298,7 +381,7 @@ export function AnalyzePage() {
                   <summary className="cursor-pointer font-semibold text-teal-deep">
                     What contributed to this overview?
                   </summary>
-                  <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-text/75">
+                  <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-text/80">
                     {result.assessment_summary ? <p>{result.assessment_summary}</p> : null}
                     {result.condition_explanation ? <p>{result.condition_explanation}</p> : null}
                     {result.symptom_context ? <p>{result.symptom_context}</p> : null}
@@ -321,13 +404,13 @@ export function AnalyzePage() {
               {result.safety_precautions?.length ? (
                 <div className="mt-4 rounded-xl border border-card-border bg-white/55 p-4">
                   <p className="font-semibold text-slate-text">Safety precautions</p>
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-text/75">
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-text/80">
                     {result.safety_precautions.map((precaution) => <li key={precaution}>{precaution}</li>)}
                   </ul>
                 </div>
               ) : null}
               {result.ai_limitations ? (
-                <p className="mt-4 text-xs leading-relaxed text-slate-text/55">
+                <p className="mt-4 text-xs leading-relaxed text-slate-text/80">
                   <strong>Limitations:</strong> {result.ai_limitations}
                 </p>
               ) : null}
@@ -336,7 +419,7 @@ export function AnalyzePage() {
                   to={`/app/consultations/${result.consultation_id}`}
                   className="rounded-xl border border-card-border bg-card px-4 py-2 text-sm font-semibold text-teal-deep shadow-sm transition hover:border-teal/30"
                 >
-                  View full dossier →
+                  View full assessment →
                 </Link>
                 {result.suggested_education_slug ? (
                   <Link
@@ -353,7 +436,7 @@ export function AnalyzePage() {
                   <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-deep/70">
                     Refer to dermatologist
                   </p>
-                  <p className="mt-2 text-sm text-slate-text/75">
+                  <p className="mt-2 text-sm text-slate-text/80">
                     {typeof result.referral_note === "string" && result.referral_note.trim()
                       ? result.referral_note
                       : "Your assessment indicates follow-up with a licensed dermatologist is recommended."}
@@ -362,7 +445,7 @@ export function AnalyzePage() {
                     {result.referred_dermatologists.slice(0, 2).map((doctor) => (
                       <div key={doctor.id} className="rounded-lg border border-card-border bg-white/70 px-3 py-2">
                         <p className="text-sm font-semibold text-slate-text">{doctor.full_name}</p>
-                        <p className="text-xs text-slate-text/60">
+                        <p className="text-xs text-slate-text/80">
                           {[doctor.clinic_name, doctor.city, doctor.country].filter(Boolean).join(" · ") ||
                             "Dermatology specialist"}
                         </p>
@@ -390,7 +473,7 @@ export function AnalyzePage() {
                 </div>
               ) : (
                 <div className="mt-6 rounded-xl border border-card-border bg-white/55 p-4">
-                  <p className="text-sm text-slate-text/70">
+                  <p className="text-sm text-slate-text/80">
                     Need an expert review? Connect with a licensed dermatologist for a formal diagnosis.
                   </p>
                   <Link
@@ -406,10 +489,18 @@ export function AnalyzePage() {
         )}
       </AnimatePresence>
 
+      {job ? <GlassCard>
+        <h2 className="text-xl font-semibold">Analysis: {analysisStatusLabel(job.status)}</h2>
+        {isQueued ? <p className="mt-2 text-sm text-forest-900/80">{job.status === "processing" ? "Your photo and symptoms are being reviewed." : job.worker_available ? "Your request is saved and waiting its turn." : "Your request is saved. Processing will begin when the analysis service is available."} You can leave this page and return from your dashboard.</p> : null}
+        {job.error_message ? <StateBanner tone={job.status === "failed" ? "error" : "info"}>{job.error_message}</StateBanner> : null}
+        {job.consultation_id ? <Link className="mt-3 inline-block font-semibold text-teal-deep underline" to={`/app/consultations/${job.consultation_id}`}>Open saved assessment</Link> : null}
+        {!isQueued ? <div className="mt-3"><Button variant="secondary" onClick={() => { submission.current = null; setJob(null); setResult(null); setJobError(null); setSearchParams({}, { replace: true }); }}>Start another analysis</Button></div> : null}
+      </GlassCard> : null}
+      {jobError ? <StateBanner tone="error">{jobError}</StateBanner> : null}
       {busy ? (
         <div aria-busy="true">
           <GlassCard className="space-y-4">
-          <p className="text-sm font-semibold text-forest-900/80">Processing your image and context…</p>
+          <p className="text-sm font-semibold text-forest-900/80">Uploading your request…</p>
           <Skeleton className="h-10 w-56" />
           <SkeletonLines rows={4} />
           </GlassCard>
@@ -424,7 +515,8 @@ export function AnalyzePage() {
         </p>
       </StateBanner>
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
+      <form onSubmit={(e) => void handleSubmit(e)} className="ds-analysis-form space-y-6">
+        <fieldset disabled={busy || isQueued} className="min-w-0 space-y-6">
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-2xl border border-card-border bg-card p-6 shadow-card">
             <div className="flex items-start justify-between gap-3">
@@ -465,7 +557,7 @@ export function AnalyzePage() {
               }}
               onDragLeave={() => setDrag(false)}
               onDrop={onDrop}
-              className={`mt-6 flex min-h-55 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-10 text-center transition ${
+              className={`ds-upload-zone mt-6 flex min-h-55 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-10 text-center transition ${
                 drag ? "border-teal bg-teal/6" : "border-card-border bg-page"
               }`}
             >
@@ -495,7 +587,7 @@ export function AnalyzePage() {
                     <Upload className="h-7 w-7" strokeWidth={1.6} aria-hidden />
                   </span>
                   <span className="text-sm font-semibold text-slate-text">Click to upload skin image</span>
-                  <span className="text-xs text-slate-text/55">PNG or JPG recommended</span>
+                  <span className="text-xs text-slate-text/80">PNG or JPG recommended</span>
                 </button>
               )}
             </div>
@@ -516,7 +608,7 @@ export function AnalyzePage() {
                 <p className="mt-1 text-sm text-slate-text/80">Type what you noticed about your skin.</p>
             <label className="mt-6 block text-sm font-medium text-slate-text">
               Description (required)
-              <span className="mt-1 block text-xs font-normal leading-relaxed text-slate-text/60">
+              <span className="mt-1 block text-xs font-normal leading-relaxed text-slate-text/80">
                 If you can, include where it is, when it began, what it looks or feels like, whether it is changing or
                 spreading, and any recent new medicines or products. Skip anything you are unsure about.
               </span>
@@ -531,7 +623,7 @@ export function AnalyzePage() {
                 placeholder='Example: "Redness and itching on my cheek for 3 days. The area feels dry and slightly painful…"'
               />
             </label>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-text/55">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-text/80">
               <span>{symptoms.length} of 2000 characters</span>
               <button
                 type="button"
@@ -549,7 +641,7 @@ export function AnalyzePage() {
                 <Stethoscope className="h-5 w-5" strokeWidth={1.75} />
                 <h2 className="text-base font-bold">Better input tips</h2>
               </div>
-              <ul className="mt-4 space-y-3 text-sm leading-relaxed text-slate-text/75">
+              <ul className="mt-4 space-y-3 text-sm leading-relaxed text-slate-text/80">
                 {[
                   "Use a clear, well-lit photo of the affected area.",
                   "Mention duration, itching, pain, redness, swelling, or spreading.",
@@ -567,7 +659,7 @@ export function AnalyzePage() {
                 <Shield className="h-5 w-5" strokeWidth={1.75} />
                 <h2 className="text-base font-bold">Safety note</h2>
               </div>
-              <p className="mt-3 text-sm leading-relaxed text-slate-text/72">
+              <p className="mt-3 text-sm leading-relaxed text-slate-text/80">
                 Seek urgent professional help for breathing difficulty, lip or eye swelling, a rapidly spreading rash,
                 fever, severe pain, pus, or bleeding.
               </p>
@@ -578,9 +670,9 @@ export function AnalyzePage() {
         <section className="rounded-2xl border border-card-border bg-card p-6 shadow-card">
           <div className="flex items-center gap-2 text-teal-deep">
             <ClipboardList className="h-5 w-5" strokeWidth={1.75} />
-            <h2 className="text-lg font-bold">More symptom context <span className="text-sm font-normal text-slate-text/55">(optional)</span></h2>
+            <h2 className="text-lg font-bold">More symptom context <span className="text-sm font-normal text-slate-text/80">(optional)</span></h2>
           </div>
-          <p className="mt-1 text-sm text-slate-text/60">Share only what you know. You can leave any field blank.</p>
+          <p className="mt-1 text-sm text-slate-text/80">Share only what you know. You can leave any field blank.</p>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <label className="block text-sm font-medium text-slate-text">
               Where is it?
@@ -635,8 +727,8 @@ export function AnalyzePage() {
 
         <section className="rounded-2xl border border-card-border bg-card p-6 shadow-card">
           <p className="text-sm font-bold text-teal-deep">Melanin-aware context (optional)</p>
-          <p className="mt-1 text-xs text-slate-text/60">Helps tailor language—not a substitute for examination.</p>
-          <div className="mt-5 grid items-stretch gap-5 md:grid-cols-3">
+          <p className="mt-1 text-xs text-slate-text/80">Helps tailor language—not a substitute for examination.</p>
+          <div className="mt-5 grid items-stretch gap-5 lg:grid-cols-3">
             <label className="flex flex-col text-sm font-medium">
               <span className="inline-flex items-center gap-2">
                 Skin tone (descriptive)
@@ -645,7 +737,7 @@ export function AnalyzePage() {
                   text="A broad descriptive tone category used to phrase guidance more inclusively."
                 />
               </span>
-              <p className="mt-1 min-h-10 text-xs font-normal leading-5 text-slate-text/70">
+              <p className="mt-1 min-h-10 text-xs font-normal leading-5 text-slate-text/80">
                 Optional. Helps tailor wording for different tones.
               </p>
               <select value={skinTone} onChange={(e) => setSkinTone(e.target.value)} className={fieldClass}>
@@ -664,7 +756,7 @@ export function AnalyzePage() {
                   text="A dermatology scale (Type I-VI) that describes how skin reacts to sun exposure and tanning."
                 />
               </span>
-              <p className="mt-1 min-h-10 text-xs font-normal leading-5 text-slate-text/70">
+              <p className="mt-1 min-h-10 text-xs font-normal leading-5 text-slate-text/80">
                 Optional. Useful for clinical context in skin evaluation.
               </p>
               <select
@@ -687,7 +779,7 @@ export function AnalyzePage() {
                   text="Optional background context to support culturally and tone-aware educational wording."
                 />
               </span>
-              <p className="mt-1 min-h-10 text-xs font-normal leading-5 text-slate-text/70">
+              <p className="mt-1 min-h-10 text-xs font-normal leading-5 text-slate-text/80">
                 Optional. Pick what best matches your background.
               </p>
               <select value={region} onChange={(e) => setRegion(e.target.value)} className={fieldClass}>
@@ -702,7 +794,7 @@ export function AnalyzePage() {
         </section>
 
         <section className="rounded-2xl border border-card-border bg-card p-6 shadow-card">
-          <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
             <div>
               <h2 className="text-xl font-semibold text-teal-deep">Ready for analysis?</h2>
               <p id="analysis-requirements" className="mt-1 text-sm text-slate-text/80">Add a photo and a symptom description of at least 5 characters before running the analysis.</p>
@@ -710,7 +802,7 @@ export function AnalyzePage() {
             <Button
               type="submit"
               loading={busy}
-              disabled={!canAnalyze}
+              disabled={!canAnalyze || isQueued}
               aria-describedby="analysis-requirements"
               className={`min-w-50 gap-2 rounded-xl! px-8 py-3.5 text-sm font-bold uppercase tracking-wider ${!canAnalyze ? "opacity-45" : ""}`}
             >
@@ -726,12 +818,14 @@ export function AnalyzePage() {
             ].map(({ step, t }) => (
               <div key={step} className="rounded-xl bg-page px-4 py-3 text-center text-sm ring-1 ring-card-border">
                 <span className="font-bold text-teal">Step {step}</span>
-                <p className="mt-1 text-slate-text/70">{t}</p>
+                <p className="mt-1 text-slate-text/80">{t}</p>
               </div>
             ))}
           </div>
         </section>
+        </fieldset>
       </form>
+      <AnalysisJobs revision={jobsRevision} onSelect={item => { setJob(item); setSearchParams({ job: item.id }, { replace: true }); }} />
     </div>
   );
 }

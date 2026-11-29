@@ -1,0 +1,22 @@
+-- Preparation only: review on the selected host, as a database administrator, while connected to the intended database.
+-- Assign passwords through the provider's secret controls or psql \password; never save real passwords in this file.
+-- Use a separate migration login (owner of application objects) for migrate_release. Do not use it for API/worker traffic.
+CREATE ROLE dermasoul_runtime LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE dermasoul_backup LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+-- Do not depend on a provider granting database CONNECT to PUBLIC.
+DO $$
+BEGIN
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO dermasoul_runtime, dermasoul_backup', current_database());
+END;
+$$;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO dermasoul_runtime, dermasoul_backup;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO dermasoul_runtime;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO dermasoul_runtime;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO dermasoul_backup;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO dermasoul_backup;
+-- Run these default-privilege statements AS THE ACTUAL MIGRATION OWNER for future objects.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO dermasoul_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO dermasoul_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO dermasoul_backup;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO dermasoul_backup;

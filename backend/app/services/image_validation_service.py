@@ -1,7 +1,7 @@
 from io import BytesIO
 
 from fastapi import HTTPException, UploadFile, status
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.config import settings
 
@@ -64,7 +64,20 @@ def validate_image_file_metadata(file: UploadFile, file_bytes: bytes) -> None:
 def open_and_validate_image(file_bytes: bytes) -> Image.Image:
     try:
         image = Image.open(BytesIO(file_bytes))
+        width, height = image.size
+        if width * height > settings.MAX_IMAGE_PIXELS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Image exceeds the maximum of {settings.MAX_IMAGE_PIXELS:,} pixels. Please resize it and try again.",
+            )
+        if width < 128 or height < 128:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Image resolution is too low. Uploaded image size is {width}x{height}. Please upload an image of at least 128x128 pixels.",
+            )
         image.verify()
+    except HTTPException:
+        raise
     except UnidentifiedImageError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -77,7 +90,7 @@ def open_and_validate_image(file_bytes: bytes) -> Image.Image:
         )
 
     try:
-        image = Image.open(BytesIO(file_bytes)).convert("RGB")
+        image = ImageOps.exif_transpose(Image.open(BytesIO(file_bytes))).convert("RGB")
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

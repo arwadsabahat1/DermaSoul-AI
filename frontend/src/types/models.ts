@@ -3,11 +3,14 @@ export interface User {
   email: string;
   role: string;
   is_active: boolean;
+  email_verified: boolean;
+  email_verification_required: boolean;
 }
 
 export interface Profile {
   id: string;
   user_id: string;
+  revision: string;
   full_name: string | null;
   age: number | null;
   gender: string | null;
@@ -79,6 +82,7 @@ export type ConsultationDetail = ConsultationListItem & {
   knowledge_sources: { title?: string; url?: string }[] | null;
   retrieval_trace: Record<string, unknown>[] | null;
   retrieval_confidence: number | null;
+  retrieval_status?: RetrievalStatus | null;
   retrieval_metrics: Record<string, number> | null;
   recommendations: Record<string, unknown>[] | null;
   recommendation_safety_note: string | null;
@@ -94,6 +98,12 @@ export type ConsultationDetail = ConsultationListItem & {
   referred_dermatologists: Dermatologist[] | null;
   referral_note: string | null;
 };
+
+export interface RetrievalStatus {
+  mode: "semantic" | "structured_only";
+  status: string;
+  message: string | null;
+}
 
 export interface EducationArticleSummary {
   id: string;
@@ -216,6 +226,7 @@ export interface DiagnosisResponse {
   nlp_model_version: string;
   retrieval_trace: Record<string, unknown>[];
   retrieval_confidence: number;
+  retrieval_status: RetrievalStatus;
   retrieval_metrics: Record<string, number>;
   llm_summary?: string | null;
   llm_differential_notes: string[];
