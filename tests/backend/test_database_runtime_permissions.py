@@ -32,7 +32,9 @@ class RuntimeDatabasePermissionsTests(unittest.TestCase):
                 quoted_database = connection.dialect.identifier_preparer.quote(database)
                 connection.execute(text("REVOKE CONNECT ON DATABASE " + quoted_database + " FROM PUBLIC"))
                 template = Path(__file__).resolve().parents[2] / "deployment/least-privilege.sql.example"
-                connection.exec_driver_sql(template.read_text(encoding="utf-8"))
+                # Compile literal percent signs in PostgreSQL format('%I', ...)
+                # correctly for psycopg2's percent-based parameter syntax.
+                connection.execute(text(template.read_text(encoding="utf-8")))
                 # Future owner-created tables must inherit the same grants.
                 connection.execute(text("CREATE TABLE future_release_probe (id integer)"))
             with engine.begin() as connection:
@@ -76,5 +78,6 @@ class RuntimeDatabasePermissionsTests(unittest.TestCase):
                 Base.metadata.drop_all(connection)
                 connection.execute(text("DROP TABLE IF EXISTS future_release_probe"))
                 for role in (runtime, backup):
-                    connection.execute(text("DROP OWNED BY " + role))
-                    connection.execute(text("DROP ROLE " + role))
+                    if connection.scalar(text("SELECT count(*) FROM pg_roles WHERE rolname=:role"), {"role": role}):
+                        connection.execute(text("DROP OWNED BY " + role))
+                        connection.execute(text("DROP ROLE " + role))
