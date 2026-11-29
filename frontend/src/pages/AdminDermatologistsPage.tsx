@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Pencil, X } from "lucide-react";
-import { createDermatologist, deleteDermatologist, fetchDermatologists, updateDermatologist } from "../api/dermatologists";
+import { createDermatologist, deleteDermatologist, fetchAdminDermatologistPage, updateDermatologist } from "../api/dermatologists";
 import type { Dermatologist } from "../types/models";
 import { GlassCard } from "../components/ui/GlassCard";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
 import { getApiErrorMessage } from "../lib/errors";
+import { useCatalog } from "../hooks/useCatalog";
+import { CatalogPager } from "../components/ui/CatalogPager";
+import { StateBanner } from "../components/ui/StateBanner";
 
 const EMPTY_FORM = {
   full_name: "",
@@ -30,25 +33,13 @@ const EMPTY_FORM = {
 };
 
 export function AdminDermatologistsPage() {
-  const [rows, setRows] = useState<Dermatologist[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const catalog = useCatalog(fetchAdminDermatologistPage, { search });
+  const { items: rows, loading } = catalog;
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
 
-  async function load() {
-    setLoading(true);
-    try {
-      setRows(await fetchDermatologists(true));
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Could not load dermatologists."));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void load();
-  }, []);
+  const load = catalog.reload;
 
   const canSubmit = useMemo(() => form.full_name.trim().length >= 2, [form.full_name]);
 
@@ -147,10 +138,10 @@ export function AdminDermatologistsPage() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-teal">Directory management</p>
-            <h2 className="mt-1 text-xl text-forest-900" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
+            <h2 className="mt-1 text-xl text-forest-900" style={{ fontFamily: "var(--font-display)" }}>
               {editingId ? "Edit dermatologist" : "Add dermatologist"}
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-forest-900/70">A public HTTPS profile-photo URL is optional. Use an image approved for directory display.</p>
+            <p className="mt-1 text-xs leading-relaxed text-forest-900/80">A public HTTPS profile-photo URL is optional. Use an image approved for directory display.</p>
           </div>
           {editingId ? <Button variant="secondary" className="px-3 py-2 text-xs" onClick={resetForm}><X className="h-4 w-4" /> Cancel</Button> : null}
         </div>
@@ -170,19 +161,19 @@ export function AdminDermatologistsPage() {
               <input className="mt-1 w-full rounded-xl border border-card-border bg-page px-3 py-2.5 text-sm" placeholder="Country" value={form.country} onChange={(event) => setForm((prev) => ({ ...prev, country: event.target.value }))} />
             </label>
           </div>
-          <label className="block text-sm font-medium text-forest-900">Profile photo URL <span className="font-normal text-forest-900/60">(optional · HTTPS)</span>
+          <label className="block text-sm font-medium text-forest-900">Profile photo URL <span className="font-normal text-forest-900/80">(optional · HTTPS)</span>
             <input type="url" inputMode="url" className="mt-1 w-full rounded-xl border border-card-border bg-page px-3 py-2.5 text-sm" placeholder="https://example.org/provider-photo.jpg" value={form.profile_image_url} onChange={(event) => setForm((prev) => ({ ...prev, profile_image_url: event.target.value }))} />
           </label>
           {form.profile_image_url ? (
             <div className="flex items-center gap-3 rounded-xl border border-card-border bg-white/70 p-3">
               <img src={form.profile_image_url} alt="Profile photo preview" className="h-14 w-14 rounded-full bg-page object-cover" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} />
-              <span className="text-xs text-forest-900/70">Photo preview · initials appear if the image cannot load</span>
+              <span className="text-xs text-forest-900/80">Photo preview · initials appear if the image cannot load</span>
             </div>
           ) : null}
           <label className="block text-sm font-medium text-forest-900">Specialties
             <input className="mt-1 w-full rounded-xl border border-card-border bg-page px-3 py-2.5 text-sm" placeholder="e.g. Medical dermatology, acne" value={form.specialties} onChange={(event) => setForm((prev) => ({ ...prev, specialties: event.target.value }))} />
           </label>
-          <label className="block text-sm font-medium text-forest-900">Supported conditions <span className="font-normal text-forest-900/60">(comma-separated)</span>
+          <label className="block text-sm font-medium text-forest-900">Supported conditions <span className="font-normal text-forest-900/80">(comma-separated)</span>
             <input className="mt-1 w-full rounded-xl border border-card-border bg-page px-3 py-2.5 text-sm" placeholder="Acne, eczema" value={form.supported_conditions} onChange={(event) => setForm((prev) => ({ ...prev, supported_conditions: event.target.value }))} />
           </label>
           <div className="grid grid-cols-2 gap-3">
@@ -220,11 +211,14 @@ export function AdminDermatologistsPage() {
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-teal">Provider records</p>
-            <h2 className="mt-1 text-xl text-forest-900" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>Directory</h2>
+            <h2 className="mt-1 text-xl text-forest-900" style={{ fontFamily: "var(--font-display)" }}>Directory</h2>
           </div>
           <span className="rounded-full bg-teal/8 px-3 py-1 text-xs font-semibold text-teal-deep">{rows.length} listed</span>
         </div>
-        {loading ? <p className="mt-3 text-sm text-forest-900/70">Loading directory…</p> : null}
+        <label className="mt-4 block text-sm font-medium">Search directory<input type="search" maxLength={200} value={search} onChange={event => setSearch(event.target.value)} className="mt-1 w-full rounded-xl ds-input p-3" /></label>
+        <CatalogPager {...catalog} onPageChange={catalog.setOffset} />
+        {catalog.error ? <StateBanner tone="error">{catalog.error} <button onClick={catalog.reload} className="underline">Retry directory</button></StateBanner> : null}
+        {loading ? <p className="mt-3 text-sm text-forest-900/80">Loading directory…</p> : null}
         <div className="mt-4 space-y-3">
           {rows.map((doctor) => (
             <article key={doctor.id} className="rounded-2xl border border-card-border bg-white/70 p-4">
@@ -239,7 +233,7 @@ export function AdminDermatologistsPage() {
                   )}
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-forest-900">{doctor.full_name}</p>
-                    <p className="truncate text-xs text-forest-900/65">{[doctor.city, doctor.country].filter(Boolean).join(", ") || "Location not specified"}</p>
+                    <p className="truncate text-xs text-forest-900/80">{[doctor.city, doctor.country].filter(Boolean).join(", ") || "Location not specified"}</p>
                   </div>
                 </div>
                 <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${doctor.is_active ? "bg-emerald-50 text-emerald-900" : "bg-slate-100 text-slate-700"}`}>
@@ -253,7 +247,7 @@ export function AdminDermatologistsPage() {
               </div>
             </article>
           ))}
-          {!loading && rows.length === 0 ? <EmptyState title="No dermatologists yet" body="Add a provider to populate the public directory." /> : null}
+          {!loading && !catalog.error && rows.length === 0 ? <EmptyState title={search ? "No matching dermatologists" : "No dermatologists yet"} body="Add a provider to populate the public directory." /> : null}
         </div>
       </GlassCard>
     </div>

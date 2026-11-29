@@ -53,8 +53,8 @@ export function AboutPage() {
   const { user } = useAuth();
 
   return (
-    <div className="text-slate-text">
-      <section className="relative overflow-hidden border-b border-white/10 bg-linear-to-b from-teal via-teal-strong to-page pb-16 pt-10 text-white md:pb-20 md:pt-14">
+    <div className="ds-about text-slate-text">
+      <section className="ds-editorial-hero relative overflow-hidden pb-16 pt-10 text-white md:pb-20 md:pt-14">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_50%_at_50%_-10%,rgb(255_255_255/0.12),transparent)]"
@@ -102,7 +102,7 @@ export function AboutPage() {
                 <h.icon className="h-6 w-6 opacity-94" aria-hidden strokeWidth={1.8} />
               </div>
               <h3 className="mt-5 text-[17px] font-bold text-teal-deep">{h.title}</h3>
-              <p className="mt-4 text-[14px] leading-relaxed text-slate-text/70">{h.text}</p>
+              <p className="mt-4 text-[14px] leading-relaxed text-slate-text/80">{h.text}</p>
             </motion.div>
           ))}
         </div>
@@ -115,7 +115,7 @@ export function AboutPage() {
             <h2 className="mt-3 text-3xl font-semibold text-teal-deep" style={{ fontFamily: "var(--font-display)" }}>
               What happens in an analysis?
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-slate-text/70">
+            <p className="mt-3 text-sm leading-relaxed text-slate-text/80">
               Each stage contributes information to an educational summary; no single output confirms a diagnosis.
             </p>
           </div>
@@ -126,10 +126,10 @@ export function AboutPage() {
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal/10 text-teal">
                     <Icon className="h-5 w-5" aria-hidden />
                   </span>
-                  <span className="text-xs font-bold uppercase tracking-widest text-teal/70">Step {index + 1}</span>
+                  <span className="text-xs font-bold uppercase tracking-widest text-teal">Step {index + 1}</span>
                 </div>
                 <h3 className="mt-4 text-lg font-bold text-teal-deep">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-text/72">{body}</p>
+                <p className="mt-2 text-sm leading-relaxed text-slate-text/80">{body}</p>
               </article>
             ))}
           </div>
@@ -143,7 +143,7 @@ export function AboutPage() {
             <h2 className="mt-3 text-3xl font-semibold text-teal-deep" style={{ fontFamily: "var(--font-display)" }}>
               Built from distinct components
             </h2>
-            <p className="mt-4 text-sm leading-relaxed text-slate-text/72">
+            <p className="mt-4 text-sm leading-relaxed text-slate-text/80">
               The system combines model predictions with user-provided information and reference content. These components
               can be incomplete or wrong, so the result should be treated as a starting point for—not a replacement for—professional care.
             </p>
@@ -151,20 +151,20 @@ export function AboutPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <article className="rounded-2xl border border-card-border bg-card p-5">
               <h3 className="font-bold text-teal-deep">Image models</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-text/72">
+              <p className="mt-2 text-sm leading-relaxed text-slate-text/80">
                 EfficientNet-based models estimate a skin-condition class and a skin-type category from an uploaded image.
                 Results depend on image quality and may be wrong.
               </p>
             </article>
             <article className="rounded-2xl border border-card-border bg-card p-5">
               <h3 className="font-bold text-teal-deep">Symptom and risk cues</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-text/72">
+              <p className="mt-2 text-sm leading-relaxed text-slate-text/80">
                 Rule-based processing identifies selected symptom, severity, urgency, and red-flag cues from the text you provide.
               </p>
             </article>
             <article className="rounded-2xl border border-card-border bg-card p-5 sm:col-span-2">
               <h3 className="font-bold text-teal-deep">Curated guidance—not chat</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-text/72">
+              <p className="mt-2 text-sm leading-relaxed text-slate-text/80">
                 Condition information, follow-up FAQs, and product-support suggestions are assembled from curated content and
                 safety rules. The app does not provide a conversational medical AI or prescribe treatment.
               </p>
@@ -180,7 +180,7 @@ export function AboutPage() {
               <Shield className="h-6 w-6 text-teal" aria-hidden />
               <h2 className="text-xl font-semibold text-teal-deep">What this tool can—and cannot—do</h2>
             </div>
-            <ul className="mt-5 space-y-3 text-sm leading-relaxed text-slate-text/75">
+            <ul className="mt-5 space-y-3 text-sm leading-relaxed text-slate-text/80">
               <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden />Offer an educational image-and-symptom overview.</li>
               <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden />Help organize consultation history and questions for a clinician.</li>
               <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden />It cannot confirm or rule out a condition, assess an emergency reliably, or prescribe treatment.</li>
@@ -192,12 +192,12 @@ export function AboutPage() {
               <Database className="h-6 w-6 text-teal" aria-hidden />
               <h2 className="text-xl font-semibold text-teal-deep">Images and consultation records</h2>
             </div>
-            <p className="mt-4 text-sm leading-relaxed text-slate-text/75">
+            <p className="mt-4 text-sm leading-relaxed text-slate-text/80">
               An analysis is saved with its image in your consultation history. You can delete a consultation from that
               history; the app also removes its associated uploaded image. Storage and retention depend on the specific
               deployment, so avoid including details that are not needed for an educational assessment.
             </p>
-            <p className="mt-3 text-xs leading-relaxed text-slate-text/55">
+            <p className="mt-3 text-xs leading-relaxed text-slate-text/80">
               This project page is not a substitute for a deployment-specific privacy notice.
             </p>
           </article>
@@ -212,18 +212,18 @@ export function AboutPage() {
               Development team
             </h2>
             <p className="mt-3 text-sm font-bold text-teal-deep">Academic affiliation</p>
-            <p className="text-sm text-slate-text/75">
+            <p className="text-sm text-slate-text/80">
               COMSATS University Islamabad
               <br />
               Bachelor of Science in Computer Science
             </p>
             <p className="mt-6 text-sm font-bold text-teal-deep">Project contributors</p>
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-text/78 marker:text-teal">
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-text/80 marker:text-teal">
               <li>Arwad Rashique</li>
               <li>Abdul Mueed</li>
             </ul>
             <p className="mt-6 text-sm font-bold text-teal-deep">Supervision</p>
-            <p className="mt-2 text-sm text-slate-text/78">
+            <p className="mt-2 text-sm text-slate-text/80">
               <span className="font-semibold text-slate-text">Supervisor:</span> Amir Shabbir Pare
             </p>
           </div>

@@ -33,6 +33,8 @@ class DiagnosisBaseResponse(BaseModel):
     skin_type_confidence: float
     skin_type_confidence_level: str
 
+    model_artifacts: Optional[dict[str, dict[str, Any]]] = None
+
     extracted_symptoms: list[str]
     symptom_keyword_hits: dict[str, list[str]]
     clinical_entities: list[dict[str, Any]]
@@ -70,6 +72,7 @@ class DiagnosisBaseResponse(BaseModel):
     allergy_filter_applied: bool
     retrieval_trace: list[dict[str, Any]]
     retrieval_confidence: float
+    retrieval_status: dict[str, Any]
     retrieval_metrics: dict[str, float]
     llm_summary: Optional[str] = None
     llm_differential_notes: list[str]

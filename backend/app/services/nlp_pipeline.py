@@ -4,7 +4,7 @@ from typing import Any
 
 from app.services.nlp_classification_service import classify_severity, classify_urgency
 from app.services.nlp_entities_service import extract_medical_entities_with_source
-from app.services.nlp_negation_service import detect_negated_terms
+from app.services.nlp_negation_service import detect_negated_terms, is_negated
 from app.services.nlp_normalization_service import deduplicate_canonical
 
 URGENCY_FOLLOWUP = "Any fever, discharge, bleeding, or breathing symptoms right now?"
@@ -37,7 +37,7 @@ def run_nlp_pipeline(
     red_flags: list[str],
     conversation_turns: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    merged = " ".join([symptoms_text or "", medical_history or ""]).strip()
+    merged = "\n".join([symptoms_text or "", medical_history or ""]).strip()
     entities, model_used = extract_medical_entities_with_source(merged)
 
     symptom_terms = [
@@ -52,14 +52,18 @@ def run_nlp_pipeline(
             str(entity.get("normalized") or entity.get("text") or "")
             for entity in entities
             if str(entity.get("label", "")).upper() in {"SYMPTOM", "ENTITY"}
-            and str(entity.get("text") or "").lower() not in {n.lower() for n in negated}
+            and not is_negated(merged, int(entity.get("start", 0)))
         ]
     )
 
     severity = classify_severity(merged, extracted_symptoms)
     urgency = classify_urgency(merged, red_flags, risk_level)
 
-    final_severity = (supplied_severity or "").strip().lower() or severity.label
+    supplied = (supplied_severity or "").strip().lower()
+    severity_rank = {"unknown": 0, "mild": 1, "moderate": 2, "severe": 3}
+    final_severity = max((severity.label, supplied), key=lambda label: severity_rank.get(label, 0))
+    if final_severity == supplied and severity_rank.get(supplied, 0) > severity_rank[severity.label]:
+        severity.rationale = "Reported severity raises the assessment above the narrative estimate."
     model_duration = next((e["text"] for e in entities if e["label"] == "DURATION"), None)
     extracted_duration = supplied_duration or _extract_duration(merged) or model_duration
 
@@ -79,7 +83,7 @@ def run_nlp_pipeline(
         "clinical_entities": entities,
         "negated_entities": sorted(list(negated)),
         "extracted_duration": extracted_duration,
-        "inferred_severity": final_severity if final_severity else "unknown",
+        "inferred_severity": final_severity or "unknown",
         "severity_rationale": severity.rationale,
         "severity_confidence": round(severity.confidence, 3),
         "urgency_class": urgency.label,

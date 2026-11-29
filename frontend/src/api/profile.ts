@@ -6,7 +6,9 @@ export async function fetchProfile() {
   return data;
 }
 
-export async function updateProfile(body: Record<string, unknown>) {
-  const { data } = await api.put<Profile>("/profile/me", body);
+export async function updateProfile(body: Record<string, unknown>, revision: string) {
+  const { data } = await api.put<Profile>("/profile/me", body, {
+    headers: { "If-Match": `"${revision}"` },
+  });
   return data;
 }

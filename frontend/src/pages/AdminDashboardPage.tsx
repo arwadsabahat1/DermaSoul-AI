@@ -57,12 +57,12 @@ export function AdminDashboardPage() {
         description="Live platform totals and recent high-risk signals to help you prioritize review."
       />
       {loadError ? <StateBanner tone="error">{loadError}</StateBanner> : null}
-      {loading ? <p className="text-sm text-forest-900/55">Loading admin overview…</p> : null}
+      {loading ? <p className="text-sm text-forest-900/80">Loading admin overview…</p> : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => (
           <GlassCard key={c.label} className="p-5">
-            <p className="text-xs uppercase tracking-[0.22em] text-forest-900/40">{c.label}</p>
+            <p className="text-xs uppercase tracking-[0.22em] text-forest-900/80">{c.label}</p>
             <div className="mt-3 flex items-center gap-3">
               <c.icon className="h-5 w-5 text-teal-strong" />
               <p className="text-3xl font-semibold text-forest-900">{c.value}</p>
@@ -74,14 +74,14 @@ export function AdminDashboardPage() {
 
       <GlassCard className="p-5">
         <h2 className="text-lg font-semibold text-forest-900">Consultations by risk level</h2>
-        <p className="mt-1 text-sm text-forest-900/60">
+        <p className="mt-1 text-sm text-forest-900/80">
           Aggregate counts only; risk labels are automated triage signals, not clinical diagnoses.
         </p>
         {riskBreakdown.length ? (
           <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {riskBreakdown.map(([risk, count]) => (
               <li key={risk} className="rounded-xl border border-card-border bg-white/65 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-forest-900/55">{risk}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-forest-900/80">{risk}</p>
                 <p className="mt-1 text-2xl font-semibold text-forest-900">{count}</p>
                 <div
                   className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200"
@@ -106,13 +106,13 @@ export function AdminDashboardPage() {
             ))}
           </ul>
         ) : !loading ? (
-          <p className="mt-3 text-sm text-forest-900/60">No consultation data is available yet.</p>
+          <p className="mt-3 text-sm text-forest-900/80">No consultation data is available yet.</p>
         ) : null}
       </GlassCard>
 
       <GlassCard className="p-6">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-xl text-forest-900" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
+          <h2 className="text-xl text-forest-900" style={{ fontFamily: "var(--font-display)" }}>
             Recent high-risk consultations
           </h2>
           <Link to="/app/admin/users" className="text-sm font-semibold text-teal hover:text-teal-strong">
@@ -128,10 +128,10 @@ export function AdminDashboardPage() {
                   {row.risk_level}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-forest-900/45">
+              <p className="mt-1 text-xs text-forest-900/80">
                 User {row.user_id} · {new Date(row.created_at).toLocaleString()}
               </p>
-              <p className="mt-3 text-sm text-forest-900/72">{row.doctor_warning}</p>
+              <p className="mt-3 text-sm text-forest-900/80">{row.doctor_warning}</p>
             </div>
           ))}
           {!loading && flagged.length === 0 ? (

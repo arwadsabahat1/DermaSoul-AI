@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.services.nlp_negation_service import has_affirmed_term
+
 
 @dataclass
 class ClassificationResult:
@@ -17,6 +19,7 @@ SEVERE_TERMS = {
     "rapidly spreading",
     "bleeding",
     "high fever",
+    "spreading or changing quickly",
 }
 MODERATE_TERMS = {
     "painful",
@@ -34,21 +37,20 @@ URGENT_TERMS = {
     "high fever",
     "rapidly spreading",
     "bleeding",
+    "spreading or changing quickly",
 }
 
 
 def classify_severity(text: str, extracted_symptoms: list[str]) -> ClassificationResult:
-    lowered = (text or "").lower()
-    if any(term in lowered for term in SEVERE_TERMS):
+    if any(has_affirmed_term(text, term) for term in SEVERE_TERMS):
         return ClassificationResult("severe", 0.88, "Detected severe symptom phrases in narrative.")
-    if any(term in lowered for term in MODERATE_TERMS) or extracted_symptoms:
+    if any(has_affirmed_term(text, term) for term in MODERATE_TERMS) or extracted_symptoms:
         return ClassificationResult("moderate", 0.7, "Detected moderate risk indicators or symptom evidence.")
     return ClassificationResult("unknown", 0.45, "Insufficient signal to infer severity confidently.")
 
 
 def classify_urgency(text: str, red_flags: list[str], risk_level: str) -> ClassificationResult:
-    lowered = (text or "").lower()
-    if red_flags or risk_level.lower() == "high" or any(term in lowered for term in URGENT_TERMS):
+    if red_flags or risk_level.lower() == "high" or any(has_affirmed_term(text, term) for term in URGENT_TERMS):
         return ClassificationResult("high", 0.9, "Red-flag or urgent-risk indicators detected.")
     if risk_level.lower() in {"moderate", "uncertain"}:
         return ClassificationResult("moderate", 0.68, "Follow-up advised due to moderate/uncertain risk profile.")

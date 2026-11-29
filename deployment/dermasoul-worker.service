@@ -1,0 +1,28 @@
+[Unit]
+Description=DermaSoul analysis worker
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=dermasoul
+Group=dermasoul
+WorkingDirectory=/srv/dermasoul/current/backend
+EnvironmentFile=/etc/dermasoul/production.env
+EnvironmentFile=/etc/dermasoul/worker.env
+ExecStart=/srv/dermasoul/current/backend/venv/bin/python -B -m app.workers.analysis_worker
+Restart=on-failure
+RestartSec=5
+# Allow the current model job to finish on planned shutdown, bounded by its existing watchdog.
+TimeoutStopSec=960
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/dermasoul/shared/uploads /srv/dermasoul/shared/hf-cache
+
+[Install]
+WantedBy=multi-user.target

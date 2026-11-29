@@ -14,15 +14,17 @@ import { Button } from "../components/ui/Button";
 import { ConsultationPhoto } from "../components/ui/ConsultationPhoto";
 import { Skeleton, SkeletonLines } from "../components/ui/Skeleton";
 import { StateBanner } from "../components/ui/StateBanner";
+import { RetrievalNotice } from "../components/ui/RetrievalNotice";
 import { getApiErrorMessage } from "../lib/errors";
 import { riskStyles } from "../lib/risk";
+import { DoctorReviewRequest } from "../components/DoctorReviewRequest";
 
 function ListBlock({ title, rows }: { title: string; rows: string[] | null | undefined }) {
   if (!rows?.length) return null;
   return (
     <GlassCard>
       <h3 className="text-lg font-medium text-forest-900">{title}</h3>
-      <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-forest-900/75">
+      <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-forest-900/80">
         {rows.map((line) => (
           <li key={line}>{line}</li>
         ))}
@@ -110,7 +112,7 @@ export function ConsultationDetailPage() {
           to="/app/consultations"
           className="inline-flex items-center gap-2 text-sm font-medium text-sage-700 hover:text-forest-900"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to ledger
+          <ArrowLeft className="h-4 w-4" /> Back to history
         </Link>
         <div className="flex flex-wrap gap-2">
           <Link
@@ -133,41 +135,53 @@ export function ConsultationDetailPage() {
         animate={{ opacity: 1, y: 0 }}
         className="space-y-6"
       >
+        {(c.red_flags?.length || c.risk_level.trim().toLowerCase() === "high" || c.urgency_class?.trim().toLowerCase() === "high") ? (
+          <section role="alert" className="rounded-2xl border border-red-300 bg-red-50 p-5 text-red-950">
+            <h2 className="font-bold">Urgent safety guidance</h2>
+            <p className="mt-2 text-sm leading-relaxed">
+              This consultation includes urgent warning indicators. Seek prompt medical assessment. If you think
+              this is an emergency, contact your local emergency service. Do not rely on product suggestions to treat an urgent problem.
+            </p>
+          </section>
+        ) : null}
+        <RetrievalNotice status={c.retrieval_status} />
+        <DoctorReviewRequest key={c.id} consultationId={c.id} />
         <div className="grid items-stretch gap-6 md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.2fr)]">
           <GlassCard className="p-4">
             <div className="relative aspect-4/3 w-full overflow-hidden rounded-2xl bg-forest-900/5 md:aspect-square">
-              <ConsultationPhoto consultationId={c.id} />
+              <ConsultationPhoto consultationId={c.id} thumbnail={false} />
             </div>
-            <p className="mt-4 text-xs uppercase tracking-[0.25em] text-forest-900/35">Captured</p>
-            <p className="text-sm text-forest-900/70">{new Date(c.created_at).toLocaleString()}</p>
+            <p className="mt-4 text-xs uppercase tracking-[0.25em] text-forest-900/80">Captured</p>
+            <p className="text-sm text-forest-900/80">{new Date(c.created_at).toLocaleString()}</p>
           </GlassCard>
 
           <div className="space-y-6">
           <GlassCard>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-sm text-forest-900/50">Primary signal</p>
+                <p className="text-sm text-forest-900/80">AI suggested condition</p>
                 <h1
                   className="text-4xl text-forest-900"
-                  style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+                  style={{ fontFamily: "var(--font-display)" }}
                 >
                   {c.predicted_disease}
                 </h1>
-                <p className="text-sm text-forest-900/65">
-                  {(c.disease_confidence * 100).toFixed(1)}% confidence · {c.disease_confidence_level}
+                <p className="text-sm text-forest-900/80">
+                  Model score: {(c.disease_confidence * 100).toFixed(1)}% · {c.disease_confidence_level}
                 </p>
               </div>
               <span className={`rounded-full px-4 py-1.5 text-xs font-semibold ${riskStyles(c.risk_level)}`}>
                 {c.risk_level}
               </span>
             </div>
-            <p className="mt-5 text-sm leading-relaxed text-forest-900/75">{c.doctor_warning}</p>
+            <p className="mt-3 text-xs leading-relaxed text-forest-900/80">A model score describes the model's output. It is not the probability that you have this condition and does not confirm a diagnosis.</p>
+            <p className="mt-5 text-sm leading-relaxed text-forest-900/80">{c.doctor_warning}</p>
           </GlassCard>
 
           <GlassCard>
             <h3 className="text-lg font-medium">Skin type</h3>
             <p className="mt-2 capitalize text-forest-900/80">
-              {c.predicted_skin_type} · {(c.skin_type_confidence * 100).toFixed(0)}% ·{" "}
+              {c.predicted_skin_type} · model score {(c.skin_type_confidence * 100).toFixed(0)}% ·{" "}
               {c.skin_type_confidence_level}
             </p>
           </GlassCard>
@@ -178,41 +192,41 @@ export function ConsultationDetailPage() {
           {(c.skin_tone || c.fitzpatrick_type || c.ethnicity_region) && (
             <GlassCard>
               <h3 className="text-lg font-medium">Context you provided</h3>
-              <dl className="mt-3 grid gap-2 text-sm text-forest-900/75">
+              <dl className="mt-3 grid gap-2 text-sm text-forest-900/80">
                 {c.skin_tone ? (
                   <div>
-                    <dt className="font-medium text-forest-900/45">Skin tone</dt>
+                    <dt className="font-medium text-forest-900/80">Skin tone</dt>
                     <dd>{c.skin_tone}</dd>
                   </div>
                 ) : null}
                 {c.fitzpatrick_type ? (
                   <div>
-                    <dt className="font-medium text-forest-900/45">Fitzpatrick</dt>
+                    <dt className="font-medium text-forest-900/80">Fitzpatrick</dt>
                     <dd>{c.fitzpatrick_type}</dd>
                   </div>
                 ) : null}
                 {c.ethnicity_region ? (
                   <div>
-                    <dt className="font-medium text-forest-900/45">Region</dt>
+                    <dt className="font-medium text-forest-900/80">Region</dt>
                     <dd>{c.ethnicity_region}</dd>
                   </div>
                 ) : null}
               </dl>
               {c.melanin_context_note ? (
-                <p className="mt-4 text-sm leading-relaxed text-forest-900/70">{c.melanin_context_note}</p>
+                <p className="mt-4 text-sm leading-relaxed text-forest-900/80">{c.melanin_context_note}</p>
               ) : null}
             </GlassCard>
           )}
 
           <GlassCard>
             <h3 className="text-lg font-medium">Symptoms & notes</h3>
-            <p className="mt-3 whitespace-pre-wrap text-sm text-forest-900/75">{c.symptoms}</p>
+            <p className="mt-3 whitespace-pre-wrap text-sm text-forest-900/80">{c.symptoms}</p>
             {c.medical_history ? (
-              <p className="mt-4 whitespace-pre-wrap text-sm text-forest-900/60">{c.medical_history}</p>
+              <p className="mt-4 whitespace-pre-wrap text-sm text-forest-900/80">{c.medical_history}</p>
             ) : null}
             {c.extracted_symptoms?.length ? (
               <div className="mt-4">
-                <p className="text-xs uppercase tracking-[0.2em] text-forest-900/35">Extracted cues</p>
+                <p className="text-xs uppercase tracking-[0.2em] text-forest-900/80">Extracted cues</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {c.extracted_symptoms.map((s) => (
                     <span key={s} className="rounded-full bg-sage-400/20 px-3 py-1 text-xs text-forest-900">
@@ -223,7 +237,7 @@ export function ConsultationDetailPage() {
               </div>
             ) : null}
             {c.severity_rationale ? (
-              <p className="mt-3 text-sm text-forest-900/65">
+              <p className="mt-3 text-sm text-forest-900/80">
                 Severity interpretation: {c.severity_rationale}
               </p>
             ) : null}
@@ -237,14 +251,13 @@ export function ConsultationDetailPage() {
           {c.assessment_summary ? (
             <GlassCard>
               <h3 className="text-lg font-medium">Assessment</h3>
-              <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-forest-900/75">
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-forest-900/80">
                 {c.assessment_summary}
               </p>
             </GlassCard>
           ) : null}
           <StateBanner tone="info">
-            Compare-readiness tip: when comparing multiple dossiers, match date, risk band, and confidence before trend
-            interpretation.
+            Compare assessment dates and the symptoms you recorded. Changes in AI labels or model scores do not establish whether a condition has improved or worsened.
           </StateBanner>
 
           {c.recommendations?.length ? (
@@ -260,7 +273,7 @@ export function ConsultationDetailPage() {
                       <dl className="space-y-1.5">
                         {Object.entries(row).map(([k, v]) => (
                           <div key={k} className="flex flex-wrap gap-2">
-                            <dt className="min-w-[8rem] text-xs uppercase tracking-wider text-forest-900/40">
+                            <dt className="min-w-[8rem] text-xs uppercase tracking-wider text-forest-900/80">
                               {k.replace(/_/g, " ")}
                             </dt>
                             <dd className="flex-1 text-forest-900/80">{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd>
@@ -274,7 +287,7 @@ export function ConsultationDetailPage() {
                 ))}
               </ul>
               {c.recommendation_safety_note ? (
-                <p className="mt-4 text-xs text-forest-900/55">{c.recommendation_safety_note}</p>
+                <p className="mt-4 text-xs text-forest-900/80">{c.recommendation_safety_note}</p>
               ) : null}
             </GlassCard>
           ) : null}
@@ -282,13 +295,13 @@ export function ConsultationDetailPage() {
           {c.referred_dermatologists?.length ? (
             <GlassCard>
               <h3 className="text-lg font-medium">Dermatologist referrals</h3>
-              {c.referral_note ? <p className="mt-2 text-sm text-forest-900/70">{c.referral_note}</p> : null}
+              {c.referral_note ? <p className="mt-2 text-sm text-forest-900/80">{c.referral_note}</p> : null}
               <div className="mt-3 space-y-3">
                 {c.referred_dermatologists.map((doctor) => (
                   <div key={doctor.id} className="rounded-2xl border border-card-border bg-white/50 p-3">
                     <p className="font-semibold text-forest-900">{doctor.full_name}</p>
-                    <p className="text-sm text-forest-900/70">{doctor.clinic_name ?? "Independent practice"}</p>
-                    <p className="text-xs text-forest-900/50">
+                    <p className="text-sm text-forest-900/80">{doctor.clinic_name ?? "Independent practice"}</p>
+                    <p className="text-xs text-forest-900/80">
                       {[doctor.city, doctor.country].filter(Boolean).join(", ") || "Location not specified"}
                     </p>
                     {doctor.booking_url ? (
@@ -305,7 +318,7 @@ export function ConsultationDetailPage() {
           {c.retrieved_knowledge?.length ? (
             <GlassCard>
               <h3 className="text-lg font-medium">Knowledge snippets</h3>
-              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-forest-900/70">
+              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-forest-900/80">
                 {c.retrieved_knowledge.map((k) => (
                   <li key={k}>{k}</li>
                 ))}

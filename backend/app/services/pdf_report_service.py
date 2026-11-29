@@ -171,6 +171,8 @@ class PDFReportGenerator:
         risk_map = {
             'low': self.COLORS['primary'],      # Green
             'medium': self.COLORS['accent'],    # Orange
+            'moderate': self.COLORS['accent'],
+            'low to moderate': self.COLORS['accent'],
             'high': self.COLORS['danger'],      # Red
             'unknown': self.COLORS['text_light']  # Grey
         }
@@ -181,6 +183,8 @@ class PDFReportGenerator:
         risk_map = {
             'low': self.COLORS['light_green'],
             'medium': self.COLORS['light_yellow'],
+            'moderate': self.COLORS['light_yellow'],
+            'low to moderate': self.COLORS['light_yellow'],
             'high': self.COLORS['light_red'],
             'unknown': self.COLORS['light_grey']
         }
@@ -441,6 +445,10 @@ class PDFReportGenerator:
         )
         
         # Condition explanation
+        retrieval_status = consultation.retrieval_status or {}
+        if retrieval_status.get("message"):
+            elements.append(Paragraph(_esc(retrieval_status["message"]), self.styles['warning']))
+
         if consultation.condition_explanation:
             elements.append(
                 Paragraph("Condition Overview", self.styles['subsection'])
@@ -534,22 +542,10 @@ class PDFReportGenerator:
             )
         else:
             # Allergy filter note
-            if consultation.allergy_filter_applied:
-                allergy_text = "None recorded"
-                if consultation.user and consultation.user.profile:
-                    raw_allergies = consultation.user.profile.known_allergies
-                    if isinstance(raw_allergies, str):
-                        parsed_allergies = [item.strip() for item in raw_allergies.split(",") if item.strip()]
-                    elif isinstance(raw_allergies, (list, tuple, set)):
-                        parsed_allergies = [str(item).strip() for item in raw_allergies if str(item).strip()]
-                    else:
-                        parsed_allergies = []
-                    allergy_text = ", ".join(_esc(a) for a in parsed_allergies) if parsed_allergies else "None recorded"
-
+            if str(consultation.allergy_filter_applied).strip().lower() in {"true", "1"}:
                 elements.append(
                     Paragraph(
-                        f"<i>Products filtered based on your known allergies: "
-                        f"{allergy_text}</i>",
+                        "<i>Allergy screening was applied when these recommendations were generated.</i>",
                         self.styles['small']
                     )
                 )
@@ -557,31 +553,35 @@ class PDFReportGenerator:
             
             # Product table
             table_data = [
-                ['Product Name', 'Category', 'Why Recommended', 'Suitable For']
+                ['Product', 'Type', 'Purpose and Cautions']
             ]
             
-            for rec in recommendations[:5]:  # Limit to 5 products per page
-                product_name = rec.get('name', 'Unknown') if isinstance(rec, dict) else getattr(rec, 'name', 'Unknown')
-                category = rec.get('category', 'General') if isinstance(rec, dict) else getattr(rec, 'category', 'General')
-                reason = rec.get('reason_for_recommendation', 'Suitable treatment option') if isinstance(rec, dict) else getattr(rec, 'reason_for_recommendation', 'Suitable treatment option')
-                suitable_types = rec.get('suitable_skin_types', []) if isinstance(rec, dict) else getattr(rec, 'suitable_skin_types', [])
-                
-                suitable_text = ', '.join(suitable_types) if suitable_types else 'All types'
-                
+            for rec in recommendations:
+                def field(name):
+                    return rec.get(name) if isinstance(rec, dict) else getattr(rec, name, None)
+
+                product_name = field('name') or field('category') or 'Not recorded'
+                product_type = str(field('product_type') or 'Not recorded').replace('_', ' ')
+                purpose = field('purpose') or field('reason_for_recommendation') or 'Not recorded'
+                details = _esc(purpose)
+                if field('safety_note'):
+                    details += f"<br/><b>Caution:</b> {_esc(field('safety_note'))}"
+
                 table_data.append([
-                    product_name[:20],
-                    category[:15],
-                    reason[:30],
-                    suitable_text
+                    Paragraph(_esc(product_name), self.styles['small']),
+                    Paragraph(_esc(product_type), self.styles['small']),
+                    Paragraph(details, self.styles['small']),
                 ])
             
             rec_table = Table(
                 table_data,
-                colWidths=[1.5*inch, 1.2*inch, 2.3*inch, 1.5*inch],
+                colWidths=[1.8*inch, 1.4*inch, self.width - 2*self.margin - 3.2*inch],
+                repeatRows=1,
                 style=TableStyle([
                     ('BACKGROUND', (0, 0), (-1, 0), self.COLORS['primary']),
                     ('TEXTCOLOR', (0, 0), (-1, 0), white),
                     ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                     ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
                     ('FONTSIZE', (0, 0), (-1, 0), 9),
                     ('FONTSIZE', (0, 1), (-1, -1), 8),

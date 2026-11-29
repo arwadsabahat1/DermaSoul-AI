@@ -13,6 +13,7 @@ from app.schemas.consultation_schema import (
     ConsultationPaginatedListResponse,
 )
 from app.services.model_registry import get_model_registry_snapshot
+from app.services.admin_account_service import update_account_status
 from app.tasks.rag_tasks import run_rag_reindex_job
 
 
@@ -106,23 +107,7 @@ def update_user_status(
     current_admin: User = Depends(get_admin_user),
     db: Session = Depends(get_db)
 ):
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found."
-        )
-
-    # The acting admin can never disable themselves, so at least one active admin always remains.
-    if not is_active and user.id == current_admin.id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="You cannot disable your own admin account."
-        )
-
-    user.is_active = is_active
-    db.commit()
-    db.refresh(user)
+    user = update_account_status(db, user_id, is_active, current_admin)
 
     return {
         "id": user.id,
@@ -182,12 +167,19 @@ def admin_get_consultation_detail(
 @router.get("/ai/model-registry")
 def get_ai_model_registry(
     _: User = Depends(get_admin_user),
+    db: Session = Depends(get_db),
 ):
+    from app.services.analysis_queue_service import worker_health
+    health = worker_health(db)
+    if health["available"]:
+        return health["models"]
     return [
         {
             "name": item.name,
             "version": item.version,
             "loaded": item.loaded,
+            "status": item.status,
+            "ready": item.ready,
         }
         for item in get_model_registry_snapshot()
     ]

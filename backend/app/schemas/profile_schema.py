@@ -5,6 +5,7 @@ from typing import Optional
 class ProfileResponse(BaseModel):
     id: str
     user_id: str
+    revision: str
     full_name: Optional[str] = None
     age: Optional[int] = None
     gender: Optional[str] = None

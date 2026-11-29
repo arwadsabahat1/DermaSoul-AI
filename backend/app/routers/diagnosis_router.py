@@ -1,12 +1,11 @@
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
 from app.routers.auth_router import get_current_user
 from app.schemas.diagnosis_schema import DiagnosisBaseResponse
-from app.services.image_validation_service import validate_uploaded_image
-from app.services.diagnosis_service import run_image_diagnosis
+from app.services.image_validation_service import validate_uploaded_image, open_and_validate_image
 from app.services.nlp_service import analyze_symptom_text
 from app.services.nlp_pipeline import refresh_urgency
 from app.models.profile import Profile
@@ -25,12 +24,10 @@ from app.services.dermatologist_service import select_referral_dermatologists
 from app.services.ai_orchestrator_service import generate_consultation_narrative
 from app.services.evaluation_service import compute_retrieval_quality_metrics
 from app.services.trace_service import log_trace_event, new_trace_id
-from app.services.skin_detection_service import (
-    validate_image_not_blurry,
-    validate_visible_skin,
-)
 
 from app.services.melanin_context_service import build_melanin_context_note
+from app.config import settings
+from app.services.request_limit_service import get_rate_limiter
 
 
 router = APIRouter(
@@ -45,6 +42,23 @@ ALLOWED_SEVERITY_VALUES = {
     "severe",
     "unknown"
 }
+
+
+def run_image_diagnosis(image):
+    # The API queues work; only the analysis worker needs the model runtime.
+    # Keep this entry point so the inference path and its test hooks stay stable.
+    from app.services.diagnosis_service import run_image_diagnosis as predict_image
+    return predict_image(image)
+
+
+def validate_image_not_blurry(*args, **kwargs):
+    from app.services.skin_detection_service import validate_image_not_blurry as validate
+    return validate(*args, **kwargs)
+
+
+def validate_visible_skin(*args, **kwargs):
+    from app.services.skin_detection_service import validate_visible_skin as validate
+    return validate(*args, **kwargs)
 
 
 def clean_optional_text(value: str | None, max_length: int, field_name: str) -> str | None:
@@ -109,8 +123,8 @@ def validate_severity(severity: str | None) -> str | None:
 
 # A plain `def` endpoint: FastAPI runs it in a worker thread, so the CPU-heavy model inference
 # below does not block the event loop (and every other request) while it runs.
-@router.post("/analyze", response_model=DiagnosisBaseResponse)
 def analyze_skin_image(
+    request: Request,
     image: UploadFile = File(...),
     symptoms: str = Form(...),
     duration: str | None = Form(None),
@@ -140,11 +154,17 @@ def analyze_skin_image(
 ),
 
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _defer_save: bool = False,
 ):
+    if request is not None:
+        get_rate_limiter(request).check(
+            "analysis-user", current_user.id, settings.ANALYSIS_USER_REQUESTS_PER_WINDOW, settings.ANALYSIS_WINDOW_SECONDS,
+        )
     image.file.seek(0)
-    file_bytes = image.file.read()
-    pil_image = validate_uploaded_image(image, file_bytes)
+    read_limit = settings.MAX_IMAGE_PIXELS * 4 + 1024 * 1024 if _defer_save else settings.MAX_IMAGE_SIZE_MB * 1024 * 1024
+    file_bytes = image.file.read(read_limit + 1)
+    pil_image = open_and_validate_image(file_bytes) if _defer_save else validate_uploaded_image(image, file_bytes)
 
     blur_score = validate_image_not_blurry(pil_image)
 
@@ -188,12 +208,13 @@ def analyze_skin_image(
         disease_confidence=diagnosis_result["disease_confidence"],
         red_flags=red_flags,
         inferred_severity=nlp_result["inferred_severity"],
+        urgency_class=nlp_result["urgency_class"],
     )
 
     # NLP ran before the risk level existed; recompute urgency with the real value.
     refresh_urgency(
         nlp_result,
-        text=" ".join([cleaned_symptoms, cleaned_medical_history or ""]),
+        text="\n".join([cleaned_symptoms, cleaned_medical_history or ""]),
         red_flags=red_flags,
         risk_level=risk_level,
     )
@@ -203,6 +224,9 @@ def analyze_skin_image(
         red_flags=red_flags,
         predicted_disease=diagnosis_result["predicted_disease"],
     )
+
+    profile = db.query(Profile).filter(Profile.user_id == current_user.id).first()
+    known_allergies_text = profile.known_allergies if profile else None
 
     rag_assessment = generate_structured_rag_assessment(
         predicted_disease=diagnosis_result["predicted_disease"],
@@ -215,6 +239,7 @@ def analyze_skin_image(
         red_flags=red_flags,
         risk_level=risk_level,
         doctor_warning=doctor_warning,
+        known_allergies_text=known_allergies_text,
 
         # Pass optional context into RAG and recommendation layers
         skin_tone=skin_tone,
@@ -227,17 +252,9 @@ def analyze_skin_image(
         trace_id,
         "rag_assessment_completed",
         {
-            "predicted_disease": diagnosis_result["predicted_disease"],
-            "risk_level": risk_level,
             "retrieval_confidence": rag_assessment.get("retrieval_confidence"),
         },
     )
-
-    profile = db.query(Profile).filter(
-        Profile.user_id == current_user.id
-    ).first()
-
-    known_allergies_text = profile.known_allergies if profile else None
 
     recommendation_result = generate_safe_recommendations(
         predicted_disease=diagnosis_result["predicted_disease"],
@@ -318,7 +335,9 @@ def analyze_skin_image(
 
     # The image is stored only once every validation and analysis step has succeeded,
     # so rejected or failed requests leave no orphaned files behind.
-    stored_filename, _stored_path = save_uploaded_image_bytes(file_bytes, image.filename)
+    stored_filename = None
+    if not _defer_save:
+        stored_filename, _stored_path = save_uploaded_image_bytes(file_bytes, image.filename)
 
     response_data = {
         "message": "Diagnosis analysis completed successfully.",
@@ -357,6 +376,9 @@ def analyze_skin_image(
         "suggested_education_title": suggested_article.title if suggested_article else None,
     }
 
+    if _defer_save:
+        return response_data
+
     try:
         consultation = save_consultation_result(
             db=db,
@@ -378,3 +400,67 @@ def analyze_skin_image(
         )
 
     return response_data
+
+
+@router.post("/analyze", status_code=202)
+def submit_analysis(
+    request: Request,
+    image: UploadFile = File(...),
+    symptoms: str = Form(...),
+    duration: str | None = Form(None),
+    severity: str | None = Form(None),
+    medical_history: str | None = Form(None),
+    skin_tone: str | None = Form(None),
+    fitzpatrick_type: str | None = Form(None),
+    ethnicity_region: str | None = Form(None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from app.services import analysis_queue_service as queue
+    # Lightweight input validation only; no model inference or SMTP runs in this request.
+    get_rate_limiter(request).check("analysis-user", current_user.id,
+        settings.ANALYSIS_USER_REQUESTS_PER_WINDOW, settings.ANALYSIS_WINDOW_SECONDS)
+    content = image.file.read(settings.MAX_IMAGE_SIZE_MB * 1024 * 1024 + 1)
+    pil_image = validate_uploaded_image(image, content)
+    payload = {
+        "symptoms": validate_symptoms(symptoms),
+        "duration": clean_optional_text(duration, 100, "Duration"),
+        "severity": validate_severity(severity),
+        "medical_history": clean_optional_text(medical_history, 2000, "Medical history"),
+        "skin_tone": clean_optional_text(skin_tone, 100, "Skin tone"),
+        "fitzpatrick_type": clean_optional_text(fitzpatrick_type, 10, "Fitzpatrick type"),
+        "ethnicity_region": clean_optional_text(ethnicity_region, 100, "Regional context"),
+    }
+    if payload["fitzpatrick_type"] not in {None, "I", "II", "III", "IV", "V", "VI"}:
+        raise HTTPException(400, "Fitzpatrick type must be I, II, III, IV, V or VI.")
+    job = queue.enqueue(db, current_user.id, request.headers.get("idempotency-key", ""), payload, content, pil_image)
+    return queue.summary(db, job)
+
+
+@router.get("/jobs")
+def list_analysis_jobs(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from datetime import timedelta
+    from sqlalchemy import or_
+    from app.services import analysis_queue_service as queue
+    from app.models.analysis_job import AnalysisJob
+    rows = db.query(AnalysisJob).filter(AnalysisJob.user_id == current_user.id,
+        or_(AnalysisJob.status.in_(queue.ACTIVE), AnalysisJob.created_at >= queue.now() - timedelta(days=7)))
+    health = queue.worker_health(db)
+    return {"items": [queue.summary(db, row, health) for row in rows.order_by(AnalysisJob.created_at.desc()).limit(20)]}
+
+
+@router.get("/jobs/{job_id}")
+def get_analysis_job(job_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import analysis_queue_service as queue
+    return queue.summary(db, queue.owned_job(db, current_user.id, job_id))
+
+
+@router.get("/jobs/{job_id}/result", response_model=DiagnosisBaseResponse)
+def get_analysis_result(job_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services import analysis_queue_service as queue
+    job = queue.owned_job(db, current_user.id, job_id)
+    if job.status != "completed":
+        raise HTTPException(409, "This analysis has not completed.")
+    if not job.consultation_id or not job.result:
+        raise HTTPException(410, "This result is no longer available here. Check your assessment history.")
+    return job.result

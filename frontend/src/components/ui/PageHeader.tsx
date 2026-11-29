@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-
 type PageHeaderProps = {
   eyebrow?: string;
   title: string;
@@ -7,20 +6,27 @@ type PageHeaderProps = {
   actions?: ReactNode;
   className?: string;
 };
-
-export function PageHeader({ eyebrow, title, description, actions, className = "" }: PageHeaderProps) {
+export function PageHeader({
+  eyebrow,
+  title,
+  description,
+  actions,
+  className = "",
+}: PageHeaderProps) {
   return (
-    <header className={`flex flex-wrap items-end justify-between gap-4 ${className}`.trim()}>
+    <header
+      className={`ds-page-header flex flex-wrap items-end justify-between gap-5 ${className}`}
+    >
       <div className="min-w-0">
-        {eyebrow ? (
-          <p className="text-xs font-semibold uppercase tracking-[0.35em] text-forest-900/35">{eyebrow}</p>
+        {eyebrow ? <p className="ds-eyebrow">{eyebrow}</p> : null}
+        <h1 className="mt-3">{title}</h1>
+        {description ? (
+          <p className="ds-muted mt-4 max-w-3xl text-base">{description}</p>
         ) : null}
-        <h1 className="mt-2 text-3xl text-forest-900 md:text-4xl" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
-          {title}
-        </h1>
-        {description ? <p className="mt-2 max-w-3xl text-sm leading-relaxed text-forest-900/62">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex flex-wrap items-center gap-3">{actions}</div>
+      ) : null}
     </header>
   );
 }

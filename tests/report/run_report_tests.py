@@ -721,3 +721,9 @@ for key, title in SECTIONS.items():
 print(f"\n{summary['passed']}/{total} passed, {summary['failed']} failed | database rolled back | "
       f"{len(leftovers)} test upload(s) removed | results in {OUT_DIR}")
 sys.exit(1 if failed else 0)
+
+
+
+
+
+

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy.orm import Session
+from sqlalchemy import text as sql_text
 
 from app.models.rag_document import RAGDocument
 from app.services.rag_chunking_service import chunk_text
@@ -50,34 +52,42 @@ def _row_to_text(source_type: str, row: dict[str, Any]) -> tuple[str, str, dict[
 
 
 def reindex_rag_documents(db: Session) -> dict[str, int]:
-    db.query(RAGDocument).delete()
-    db.commit()
+    try:
+        documents = []
+        dimensions = None
+        # Prepare and validate the replacement before touching the current index.
+        for source_type, path in _knowledge_paths():
+            rows = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(rows, list) or not rows or any(not isinstance(row, dict) for row in rows):
+                raise ValueError(f"Invalid or empty RAG knowledge source: {path.name}")
+            for row in rows:
+                title, text, metadata = _row_to_text(source_type, row)
+                chunks = chunk_text(text)
+                if not chunks:
+                    raise ValueError(f"Empty RAG content: {title}")
+                source_id = str(row.get("model_class") or row.get("id") or row.get("condition_name") or title)
+                for chunk in chunks:
+                    embedding = embed_text(chunk.content, require_semantic=True)
+                    if not embedding or not all(math.isfinite(value) for value in embedding):
+                        raise ValueError("Invalid RAG embedding.")
+                    dimensions = dimensions or len(embedding)
+                    if len(embedding) != dimensions:
+                        raise ValueError("Inconsistent RAG embedding dimensions.")
+                    documents.append(RAGDocument(
+                        source_type=source_type, source_id=source_id, title=title,
+                        content=chunk.content, chunk_index=chunk.chunk_index,
+                        metadata_json=metadata, embedding_json=embedding,
+                    ))
+        if not documents:
+            raise ValueError("No RAG documents were generated; the existing index was retained.")
 
-    inserted = 0
-    for source_type, path in _knowledge_paths():
-        if not path.exists():
-            continue
-        rows = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(rows, list):
-            continue
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            title, text, metadata = _row_to_text(source_type, row)
-            chunks = chunk_text(text)
-            source_id = str(row.get("model_class") or row.get("id") or row.get("condition_name") or title)
-            for chunk in chunks:
-                db.add(
-                    RAGDocument(
-                        source_type=source_type,
-                        source_id=source_id,
-                        title=title,
-                        content=chunk.content,
-                        chunk_index=chunk.chunk_index,
-                        metadata_json=metadata,
-                        embedding_json=embed_text(chunk.content),
-                    )
-                )
-                inserted += 1
-    db.commit()
-    return {"inserted_chunks": inserted}
+        if db.get_bind().dialect.name == "postgresql":
+            # Serialize concurrent replacements. Readers continue seeing the last committed index.
+            db.execute(sql_text("SELECT pg_advisory_xact_lock(734029561)"))
+        db.query(RAGDocument).delete(synchronize_session=False)
+        db.add_all(documents)
+        db.commit()
+        return {"inserted_chunks": len(documents)}
+    except Exception:
+        db.rollback()
+        raise

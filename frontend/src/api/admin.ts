@@ -44,8 +44,9 @@ export async function setAdminUserStatus(userId: string, isActive: boolean) {
   return data;
 }
 
-export async function fetchAdminUserConsultations(userId: string, limit = 20, offset = 0) {
+export async function fetchAdminUserConsultations(userId: string, limit = 20, offset = 0, signal?: AbortSignal) {
   const { data } = await api.get<ConsultationPaginated>(`/admin/users/${userId}/consultations`, {
+    signal,
     params: { limit, offset },
   });
   return data;

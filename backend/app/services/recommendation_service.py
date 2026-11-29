@@ -233,6 +233,49 @@ def build_melanin_recommendation_note(
     )
 
 
+def _merge_reviewed_database_products(
+    curated_products: list[dict[str, Any]], db_products: list[Product],
+) -> list[dict[str, Any]]:
+    """Enrich reviewed policies without creating less restricted database duplicates.
+
+    The catalog has no structured condition/red-flag exclusions. Only an exact
+    reviewed product name can inherit a curated policy; a generic category cannot
+    establish that an arbitrary catalog item is safe to recommend automatically.
+    """
+    by_name: dict[str, list[Product]] = {}
+    for product in db_products:
+        by_name.setdefault(normalize_text(product.name), []).append(product)
+
+    merged = []
+    for policy in curated_products:
+        matches = by_name.get(normalize_text(policy["category"]), [])
+        if not matches:
+            merged.append(policy)
+            continue
+
+        reviewed = dict(policy)
+        # Database restrictions may narrow a reviewed policy, never broaden it.
+        for field, attr in (("recommended_for_conditions", "supported_conditions"),
+                            ("recommended_for_skin_types", "suitable_skin_types")):
+            allowed = set(normalize_list(policy.get(field, [])))
+            for product in matches:
+                declared = split_user_allergies(getattr(product, attr))
+                if declared:
+                    allowed.intersection_update(declared)
+            reviewed[field] = sorted(allowed)
+
+        allergies = list(policy.get("avoid_if_allergic_to", []))
+        cautions = [policy["safety_note"]]
+        for product in matches:
+            allergies.extend(split_user_allergies(product.avoid_if_allergic_to))
+            if product.contraindications and product.contraindications not in cautions:
+                cautions.append(product.contraindications)
+        reviewed["avoid_if_allergic_to"] = sorted(set(normalize_list(allergies)))
+        reviewed["safety_note"] = " ".join(cautions)
+        merged.append(reviewed)
+    return merged
+
+
 def generate_safe_recommendations(
     predicted_disease: str,
     predicted_skin_type: str,
@@ -251,30 +294,7 @@ def generate_safe_recommendations(
     if db is not None:
         db_products = db.query(Product).order_by(Product.updated_at.desc()).all()
         if db_products:
-            transformed_db_products = []
-            for product in db_products:
-                transformed_db_products.append(
-                    {
-                        "id": product.id,
-                        "category": product.category or "General",
-                        "product_type": product_type_from_category(product.category),
-                        "purpose": (
-                            product.supported_conditions
-                            or "Supportive skincare option based on condition and skin type."
-                        ),
-                        "safety_note": (
-                            product.contraindications
-                            or "Patch test first and avoid if irritation occurs."
-                        ),
-                        "recommended_for_conditions": split_user_allergies(product.supported_conditions),
-                        "recommended_for_skin_types": split_user_allergies(product.suitable_skin_types),
-                        "avoid_if_allergic_to": split_user_allergies(product.avoid_if_allergic_to),
-                        "avoid_for_conditions": [],
-                        "avoid_if_red_flags": [],
-                    }
-                )
-
-            products = transformed_db_products + products
+            products = _merge_reviewed_database_products(products, db_products)
             recommendation_source = "hybrid"
 
     known_allergies = split_user_allergies(known_allergies_text)
@@ -282,6 +302,10 @@ def generate_safe_recommendations(
     eligible_products = []
 
     for product in products:
+        # Skin type alone is not an indication for an active treatment.
+        if product["product_type"] in HIGH_RISK_BLOCKED_PRODUCT_TYPES and not is_condition_match(product, predicted_disease):
+            continue
+
         if is_condition_blocked(product, predicted_disease):
             continue
 
@@ -304,6 +328,7 @@ def generate_safe_recommendations(
 
         eligible_products.append(
             {
+                "name": product["category"],
                 "category": product["category"],
                 "product_type": product["product_type"],
                 "purpose": product["purpose"],

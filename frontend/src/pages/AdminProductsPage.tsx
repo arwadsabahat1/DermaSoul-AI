@@ -1,8 +1,8 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import toast from "react-hot-toast";
 import { Edit3, Plus, Trash2 } from "lucide-react";
 import { createAdminProduct, deleteAdminProduct, updateAdminProduct, type ProductMutationInput } from "../api/admin";
-import { fetchProducts } from "../api/products";
+import { fetchProductPage } from "../api/products";
 import type { Product } from "../types/models";
 import { GlassCard } from "../components/ui/GlassCard";
 import { Button } from "../components/ui/Button";
@@ -11,6 +11,8 @@ import { FormHint } from "../components/ui/FormHint";
 import { Skeleton } from "../components/ui/Skeleton";
 import { StateBanner } from "../components/ui/StateBanner";
 import { getApiErrorMessage } from "../lib/errors";
+import { useCatalog } from "../hooks/useCatalog";
+import { CatalogPager } from "../components/ui/CatalogPager";
 
 const EMPTY_FORM: ProductMutationInput = {
   name: "",
@@ -27,29 +29,13 @@ const EMPTY_FORM: ProductMutationInput = {
 };
 
 export function AdminProductsPage() {
-  const [items, setItems] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const catalog = useCatalog(fetchProductPage, { search });
+  const { items, loading } = catalog;
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [form, setForm] = useState<ProductMutationInput>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const list = await fetchProducts();
-        if (!cancelled) setItems(list);
-      } catch (e) {
-        if (!cancelled) toast.error(getApiErrorMessage(e));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   function beginEdit(p: Product) {
     setEditing(p);
@@ -95,12 +81,12 @@ export function AdminProductsPage() {
     try {
       const payload = cleanPayload(form);
       if (editing) {
-        const updated = await updateAdminProduct(editing.id, payload);
-        setItems((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        await updateAdminProduct(editing.id, payload);
+        catalog.reload();
         toast.success("Product updated.");
       } else {
-        const created = await createAdminProduct(payload as ProductMutationInput);
-        setItems((prev) => [created, ...prev]);
+        await createAdminProduct(payload as ProductMutationInput);
+        catalog.setOffset(0); catalog.reload();
         toast.success("Product created.");
       }
       resetEditor();
@@ -115,7 +101,7 @@ export function AdminProductsPage() {
     if (!window.confirm("Delete this OTC shelf item?")) return;
     try {
       await deleteAdminProduct(id);
-      setItems((prev) => prev.filter((p) => p.id !== id));
+      catalog.reload();
       if (editing?.id === id) resetEditor();
       toast.success("Product deleted.");
     } catch (e) {
@@ -127,13 +113,16 @@ export function AdminProductsPage() {
     <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
       <GlassCard className="p-5 md:p-6">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-xl text-forest-900" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
+          <h2 className="text-xl text-forest-900" style={{ fontFamily: "var(--font-display)" }}>
             OTC shelf management
           </h2>
           <Button variant="secondary" className="px-3 py-2 text-xs" onClick={resetEditor}>
             <Plus className="h-4 w-4" /> New product
           </Button>
         </div>
+        <label className="mt-4 block text-sm font-medium">Search catalog<input type="search" maxLength={200} value={search} onChange={event => setSearch(event.target.value)} className="mt-1 w-full rounded-xl ds-input p-3" /></label>
+        <CatalogPager {...catalog} onPageChange={catalog.setOffset} />
+        {catalog.error ? <StateBanner tone="error">{catalog.error} <button onClick={catalog.reload} className="underline">Retry catalog</button></StateBanner> : null}
         <div className="mt-4 space-y-2">
           {loading
             ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20 w-full rounded-2xl" />)
@@ -143,7 +132,7 @@ export function AdminProductsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="font-semibold text-forest-900">{p.name}</p>
-                  <p className="text-xs text-forest-900/45">{p.brand || "No brand"} · {p.category}</p>
+                  <p className="text-xs text-forest-900/80">{p.brand || "No brand"} · {p.category}</p>
                 </div>
                 <div className="flex gap-1.5">
                   <Button variant="secondary" className="min-h-0 px-2.5 py-1.5 text-xs" onClick={() => beginEdit(p)}>
@@ -157,13 +146,13 @@ export function AdminProductsPage() {
               {p.avoid_if_allergic_to ? <FormHint className="mt-2">{p.avoid_if_allergic_to}</FormHint> : null}
             </div>
           ))}
-          {loading ? <p className="text-sm text-forest-900/55">Loading products…</p> : null}
-          {!loading && items.length === 0 ? <EmptyState title="No products seeded" /> : null}
+          {loading ? <p className="text-sm text-forest-900/80">Loading products…</p> : null}
+          {!loading && !catalog.error && items.length === 0 ? <EmptyState title={search ? "No matching products" : "No products seeded"} /> : null}
         </div>
       </GlassCard>
 
       <GlassCard className="p-5 md:p-6">
-        <h2 className="text-xl text-forest-900" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
+        <h2 className="text-xl text-forest-900" style={{ fontFamily: "var(--font-display)" }}>
           {editing ? "Edit product" : "Create product"}
         </h2>
         {formError ? <StateBanner tone="error" className="mt-3">{formError}</StateBanner> : null}
@@ -181,7 +170,7 @@ export function AdminProductsPage() {
             ] as const
           ).map(([key, label]) => (
             <label key={key} className="block">
-              <span className="text-xs font-semibold uppercase tracking-[0.15em] text-forest-900/45">{label}</span>
+              <span className="text-xs font-semibold uppercase tracking-[0.15em] text-forest-900/80">{label}</span>
               <input
                 value={(form[key] ?? "") as string}
                 onChange={(e) => setForm((prev) => ({ ...prev, [key]: e.target.value }))}
@@ -198,7 +187,7 @@ export function AdminProductsPage() {
             ] as const
           ).map(([key, label]) => (
             <label key={key} className="block">
-              <span className="text-xs font-semibold uppercase tracking-[0.15em] text-forest-900/45">{label}</span>
+              <span className="text-xs font-semibold uppercase tracking-[0.15em] text-forest-900/80">{label}</span>
               <textarea
                 rows={3}
                 value={(form[key] ?? "") as string}

@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import axios from "axios";
 import toast from "react-hot-toast";
 import { motion } from "framer-motion";
 import { api } from "../api/client";
@@ -8,14 +9,24 @@ import { GlassCard } from "../components/ui/GlassCard";
 import { Button } from "../components/ui/Button";
 import { getApiErrorMessage } from "../lib/errors";
 import { useAuth } from "../contexts/AuthContext";
+import { useNavigate } from "react-router-dom";
+import { SignedInDevices } from "../components/SignedInDevices";
+import { StateBanner } from "../components/ui/StateBanner";
+import { useUnsavedChanges } from "../contexts/DraftContext";
+import { PageHeader } from "../components/ui/PageHeader";
 
 const GENDERS = ["male", "female", "other", "prefer_not_to_say"] as const;
 
 export function ProfilePage() {
   const { logout, user } = useAuth();
+  const navigate = useNavigate();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const savedForm = useRef("");
 
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
@@ -36,12 +47,13 @@ export function ProfilePage() {
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true); setLoadError(null);
     void (async () => {
       try {
         const p = await fetchProfile();
         if (cancelled) return;
         setProfile(p);
-        setForm({
+        const loaded = {
           full_name: p.full_name ?? "",
           age: p.age ?? "",
           gender: p.gender ?? "",
@@ -50,9 +62,11 @@ export function ProfilePage() {
           medical_history: p.medical_history ?? "",
           skin_concerns: p.skin_concerns ?? "",
           current_products: p.current_products ?? "",
-        });
+        };
+        savedForm.current = JSON.stringify(loaded);
+        setForm(loaded);
       } catch (e) {
-        if (!cancelled) toast.error(getApiErrorMessage(e));
+        if (!cancelled) setLoadError(getApiErrorMessage(e, "Your profile could not be loaded."));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -60,10 +74,12 @@ export function ProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
+  useUnsavedChanges(Boolean(profile && JSON.stringify(form) !== savedForm.current) || Boolean(currentPw || newPw || delPw));
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
+    if (!profile || conflict || saving) return;
     setSaving(true);
     try {
       const body: Record<string, unknown> = {
@@ -73,17 +89,19 @@ export function ProfilePage() {
         medical_history: form.medical_history.trim() || null,
         skin_concerns: form.skin_concerns.trim() || null,
         current_products: form.current_products.trim() || null,
+        gender: form.gender || null,
+        age: form.age === "" ? null : Number(form.age),
       };
-      if (form.gender) body.gender = form.gender;
-      if (form.age !== "" && form.age !== null) {
-        const n = Number(form.age);
-        if (!Number.isNaN(n)) body.age = n;
-      }
-      const updated = await updateProfile(body);
+      const updated = await updateProfile(body, profile.revision);
       setProfile(updated);
+      savedForm.current = JSON.stringify(form);
       toast.success("Profile updated.");
     } catch (e) {
-      toast.error(getApiErrorMessage(e));
+      if (axios.isAxiosError(e) && [412, 428].includes(e.response?.status ?? 0)) {
+        setConflict(true);
+      } else {
+        toast.error(getApiErrorMessage(e));
+      }
     } finally {
       setSaving(false);
     }
@@ -101,9 +119,11 @@ export function ProfilePage() {
         current_password: currentPw,
         new_password: newPw,
       });
-      toast.success("Password refreshed.");
+      await logout();
+      toast.success("Password updated. All sessions ended. Please sign in again.");
       setCurrentPw("");
       setNewPw("");
+      navigate("/login", { replace: true });
     } catch (e) {
       toast.error(getApiErrorMessage(e));
     } finally {
@@ -119,7 +139,7 @@ export function ProfilePage() {
     setDelBusy(true);
     try {
       await api.post("/auth/delete-account", { password: delPw });
-      logout();
+      await logout();
       toast.success("Account closed.");
       window.location.assign("/");
     } catch (e) {
@@ -129,39 +149,40 @@ export function ProfilePage() {
     }
   }
 
-  if (loading || !profile) {
-    return <div className="flex min-h-[30vh] items-center justify-center text-forest-900/55">Gathering studio notes…</div>;
+  if (loading) {
+    return <div className="flex min-h-[30vh] items-center justify-center text-forest-900/80">Loading your profile…</div>;
   }
+  if (loadError || !profile) return <div className="mx-auto max-w-3xl space-y-4 py-8"><h1 className="ds-display text-3xl">My profile</h1><StateBanner tone="error">{loadError ?? "Your profile is unavailable."}</StateBanner><Button onClick={() => setAttempt(value => value + 1)}>Try again</Button></div>;
 
   return (
     <div className="mx-auto max-w-3xl space-y-10 pb-16">
-      <header>
-        <p className="text-xs uppercase tracking-[0.35em] text-forest-900/35">Profile & safeguards</p>
-        <h1
-          className="mt-2 text-4xl text-forest-900"
-          style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-        >
-          Gentle record-keeping—owned by you.
-        </h1>
-      </header>
+      <PageHeader eyebrow="Profile & safeguards" title="My profile" description="Your details, preferences and account security. You choose what to share." />
 
+      <SignedInDevices />
+      {conflict ? <StateBanner tone="error"><div>Your profile changed in another tab or device. Your unsaved edits are still here. Load the latest profile before saving.</div>
+        <Button variant="secondary" className="mt-3" onClick={() => {
+          if (window.confirm("Load the latest saved profile? This will replace your unsaved profile edits.")) {
+            setConflict(false); setAttempt(value => value + 1);
+          }
+        }}>Load latest profile</Button>
+      </StateBanner> : null}
       <motion.form
-        layout
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         onSubmit={(e) => void handleSave(e)}
         className="space-y-8"
       >
+        <fieldset disabled={saving} className="contents">
         <GlassCard>
           <h2 className="text-lg font-medium">Identity</h2>
-          <p className="text-sm text-forest-900/55">{user?.email}</p>
+          <p className="text-sm text-forest-900/80">{user?.email}</p>
           <div className="mt-6 grid gap-5 md:grid-cols-2">
             <label className="text-sm md:col-span-2">
               Full name
               <input
                 value={form.full_name}
                 onChange={(ev) => setForm((s) => ({ ...s, full_name: ev.target.value }))}
-                className="mt-2 w-full rounded-2xl border border-white/40 bg-white/60 px-4 py-2.5 outline-none focus:ring-2"
+                className="mt-2 w-full rounded-2xl border border-card-border bg-page px-4 py-2.5 outline-none focus:ring-2"
               />
             </label>
             <label className="text-sm">
@@ -172,7 +193,7 @@ export function ProfilePage() {
                 max={120}
                 value={form.age}
                 onChange={(ev) => setForm((s) => ({ ...s, age: ev.target.value }))}
-                className="mt-2 w-full rounded-2xl border border-white/40 bg-white/60 px-4 py-2.5 outline-none focus:ring-2"
+                className="mt-2 w-full rounded-2xl border border-card-border bg-page px-4 py-2.5 outline-none focus:ring-2"
               />
             </label>
             <label className="text-sm">
@@ -180,7 +201,7 @@ export function ProfilePage() {
               <select
                 value={form.gender}
                 onChange={(ev) => setForm((s) => ({ ...s, gender: ev.target.value }))}
-                className="mt-2 w-full rounded-2xl border border-white/40 bg-white/60 px-4 py-2.5 outline-none focus:ring-2"
+                className="mt-2 w-full rounded-2xl border border-card-border bg-page px-4 py-2.5 outline-none focus:ring-2"
               >
                 <option value="">Prefer not to say</option>
                 {GENDERS.map((g) => (
@@ -195,7 +216,7 @@ export function ProfilePage() {
               <input
                 value={form.phone}
                 onChange={(ev) => setForm((s) => ({ ...s, phone: ev.target.value }))}
-                className="mt-2 w-full rounded-2xl border border-white/40 bg-white/60 px-4 py-2.5 outline-none focus:ring-2"
+                className="mt-2 w-full rounded-2xl border border-card-border bg-page px-4 py-2.5 outline-none focus:ring-2"
               />
             </label>
           </div>
@@ -211,7 +232,7 @@ export function ProfilePage() {
                 onChange={(ev) => setForm((s) => ({ ...s, known_allergies: ev.target.value }))}
                 rows={3}
                 maxLength={1000}
-                className="mt-2 w-full rounded-2xl border border-white/40 bg-white/60 px-4 py-3 outline-none focus:ring-2"
+                className="mt-2 w-full rounded-2xl border border-card-border bg-page px-4 py-3 outline-none focus:ring-2"
               />
             </label>
             <label className="block text-sm">
@@ -221,17 +242,17 @@ export function ProfilePage() {
                 onChange={(ev) => setForm((s) => ({ ...s, skin_concerns: ev.target.value }))}
                 rows={3}
                 maxLength={1000}
-                className="mt-2 w-full rounded-2xl border border-white/40 bg-white/60 px-4 py-3 outline-none focus:ring-2"
+                className="mt-2 w-full rounded-2xl border border-card-border bg-page px-4 py-3 outline-none focus:ring-2"
               />
             </label>
             <label className="block text-sm">
-              Medical narrative (stored encrypted-at-rest depends on infra)
+              Medical history
               <textarea
                 value={form.medical_history}
                 onChange={(ev) => setForm((s) => ({ ...s, medical_history: ev.target.value }))}
                 rows={4}
                 maxLength={2000}
-                className="mt-2 w-full rounded-2xl border border-white/40 bg-white/60 px-4 py-3 outline-none focus:ring-2"
+                className="mt-2 w-full rounded-2xl border border-card-border bg-page px-4 py-3 outline-none focus:ring-2"
               />
             </label>
             <label className="block text-sm">
@@ -241,16 +262,17 @@ export function ProfilePage() {
                 onChange={(ev) => setForm((s) => ({ ...s, current_products: ev.target.value }))}
                 rows={3}
                 maxLength={1000}
-                className="mt-2 w-full rounded-2xl border border-white/40 bg-white/60 px-4 py-3 outline-none focus:ring-2"
+                className="mt-2 w-full rounded-2xl border border-card-border bg-page px-4 py-3 outline-none focus:ring-2"
               />
             </label>
           </div>
           <div className="mt-8 flex justify-end">
-            <Button type="submit" loading={saving}>
+            <Button type="submit" loading={saving} disabled={conflict}>
               Save profile
             </Button>
           </div>
         </GlassCard>
+        </fieldset>
       </motion.form>
 
       <GlassCard>
@@ -263,7 +285,7 @@ export function ProfilePage() {
               required
               value={currentPw}
               onChange={(e) => setCurrentPw(e.target.value)}
-              className="mt-2 w-full rounded-2xl border border-white/40 bg-white/60 px-4 py-2.5 outline-none focus:ring-2"
+              className="mt-2 w-full rounded-2xl border border-card-border bg-page px-4 py-2.5 outline-none focus:ring-2"
             />
           </label>
           <label className="block text-sm">
@@ -274,7 +296,7 @@ export function ProfilePage() {
               minLength={8}
               value={newPw}
               onChange={(e) => setNewPw(e.target.value)}
-              className="mt-2 w-full rounded-2xl border border-white/40 bg-white/60 px-4 py-2.5 outline-none focus:ring-2"
+              className="mt-2 w-full rounded-2xl border border-card-border bg-page px-4 py-2.5 outline-none focus:ring-2"
             />
           </label>
           <Button type="submit" variant="secondary" loading={pwBusy}>
@@ -284,7 +306,7 @@ export function ProfilePage() {
       </GlassCard>
 
       <GlassCard className="border-red-200/60 bg-red-50/30">
-        <h2 className="text-lg font-medium text-red-900">Close studio permanently</h2>
+        <h2 className="text-lg font-medium text-red-900">Delete account</h2>
         <p className="mt-2 text-sm text-red-900/70">
           Deletes your account, profile, consultation records, and stored analysis images.
         </p>

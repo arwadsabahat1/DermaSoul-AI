@@ -8,6 +8,7 @@ from typing import Any
 
 from app.config import settings
 from app.services.nlp_normalization_service import canonicalize_entity
+from app.services.model_registry import record_model_state, track_model_load
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,7 @@ def _fallback_entities(text: str) -> list[Entity]:
         "SYMPTOM": [
             "itch", "itchy", "itching", "rash", "red", "redness", "pain", "swelling", "swollen", "burning",
             "blister", "blisters", "peeling", "acne", "scaly", "flaky", "flaking", "bumps",
+            "fever", "bleeding", "pus", "oozing", "difficulty breathing",
             # Roman-Urdu / Hindi terms (canonicalised in nlp_normalization_service)
             "khujli", "kharish", "jalan", "dard", "soojan", "sujan", "daane", "khushk", "laal",
         ],
@@ -83,6 +85,7 @@ def _fallback_entities(text: str) -> list[Entity]:
 
 
 @lru_cache(maxsize=1)
+@track_model_load("nlp_entity_model")
 def _get_ner_pipeline():
     model_name = settings.NLP_ENTITY_MODEL
     if not model_name:
@@ -90,13 +93,14 @@ def _get_ner_pipeline():
 
     from transformers import AutoTokenizer, pipeline  # type: ignore
 
-    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=False)
     # "first" aggregates sub-word pieces into whole words ("it" + "##chy" -> "itchy").
     return pipeline(
         "token-classification",
         model=model_name,
         tokenizer=tokenizer,
         aggregation_strategy="first",
+        trust_remote_code=False,
     )
 
 
@@ -127,6 +131,7 @@ def _truncate_for_model(ner, text: str) -> str:
 def _model_entities(text: str) -> list[dict[str, Any]] | None:
     """Returns transformer entities, or None when the model is unavailable or fails."""
     if not settings.NLP_ENTITY_MODEL:
+        record_model_state("nlp_entity_model", "disabled")
         return None
     try:
         ner = _get_ner_pipeline()
@@ -152,9 +157,11 @@ def _model_entities(text: str) -> list[dict[str, Any]] | None:
                     "source": "model",
                 }
             )
+        record_model_state("nlp_entity_model", "ready", loaded=True)
         return entities
     except Exception as exc:
-        logger.warning("Transformer NER unavailable, using fallback extractor: %s", exc)
+        record_model_state("nlp_entity_model", "unavailable", loaded=bool(_get_ner_pipeline.cache_info().currsize))
+        logger.warning("Transformer NER unavailable, using fallback extractor (%s).", type(exc).__name__)
         return None
 
 
@@ -182,9 +189,10 @@ def extract_medical_entities_with_source(text: str) -> tuple[list[dict[str, Any]
     ]
 
     merged = list(model_entities or [])
-    seen = {(entity["label"], entity["normalized"]) for entity in merged}
+    # Keep separate mentions: a denied symptom may be affirmed later in the narrative.
+    seen = {(entity["label"], entity["normalized"], entity["start"], entity["end"]) for entity in merged}
     for entity in fallback:
-        key = (entity["label"], entity["normalized"])
+        key = (entity["label"], entity["normalized"], entity["start"], entity["end"])
         if key not in seen:
             seen.add(key)
             merged.append(entity)

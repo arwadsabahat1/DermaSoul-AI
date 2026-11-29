@@ -90,6 +90,7 @@ class ConsultationDetailResponse(BaseModel):
     knowledge_sources: Optional[list[dict[str, Any]]] = None
     retrieval_trace: Optional[list[dict[str, Any]]] = None
     retrieval_confidence: Optional[float] = None
+    retrieval_status: Optional[dict[str, Any]] = None
     retrieval_metrics: Optional[dict[str, float]] = None
 
     recommendations: Optional[list[dict[str, Any]]] = None

@@ -79,6 +79,7 @@ class Consultation(Base):
     retrieval_trace = Column(JSONB, nullable=True)
     retrieval_confidence = Column(Float, nullable=True)
     retrieval_metrics = Column(JSONB, nullable=True)
+    retrieval_status = Column(JSONB, nullable=True)
 
     recommendations = Column(JSONB, nullable=True)
     recommendation_safety_note = Column(Text, nullable=True)

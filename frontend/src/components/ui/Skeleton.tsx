@@ -3,7 +3,7 @@ type SkeletonProps = {
 };
 
 export function Skeleton({ className = "" }: SkeletonProps) {
-  return <div className={`animate-pulse rounded-xl bg-forest-900/10 ${className}`.trim()} aria-hidden />;
+  return <div className={`ds-skeleton rounded-xl bg-forest-900/10 ${className}`.trim()} aria-hidden />;
 }
 
 export function SkeletonLines({ rows = 3 }: { rows?: number }) {

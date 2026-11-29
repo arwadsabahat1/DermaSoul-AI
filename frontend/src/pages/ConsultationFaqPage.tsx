@@ -45,7 +45,7 @@ export function ConsultationFaqPage() {
   if (!id || loading || !c) {
     return (
       <div className="mx-auto max-w-4xl pb-12">
-        <p className="text-sm text-forest-900/55">Loading FAQs…</p>
+        <p className="text-sm text-forest-900/80">Loading FAQs…</p>
       </div>
     );
   }
@@ -64,11 +64,11 @@ export function ConsultationFaqPage() {
       <GlassCard className="p-5">
         <h1
           className="text-2xl text-forest-900"
-          style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+          style={{ fontFamily: "var(--font-display)" }}
         >
           Frequently asked questions
         </h1>
-        <p className="mt-2 text-sm text-forest-900/65">
+        <p className="mt-2 text-sm text-forest-900/80">
           Curated FAQs for{" "}
           <span className="font-semibold text-forest-900">{faq.predictedLabel}</span>, based on the
           same condition reference used elsewhere in your report. Answers are deterministic—there is{" "}
@@ -84,7 +84,7 @@ export function ConsultationFaqPage() {
       {(c.llm_followup_questions?.length || c.followup_candidates?.length) ? (
         <GlassCard className="p-5">
           <h2 className="text-lg font-semibold text-forest-900">Useful questions for follow-up</h2>
-          <p className="mt-1 text-sm text-forest-900/65">
+          <p className="mt-1 text-sm text-forest-900/80">
             These prompts can help you describe changes or prepare for a clinician visit. They are not a diagnosis.
           </p>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-forest-900/80">

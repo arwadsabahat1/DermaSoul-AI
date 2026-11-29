@@ -1,6 +1,7 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { securityHeaders } from "./securityHeaders.ts";
 
 /**
  * Proxies /api → backend. Prefer `frontend/.env.development.local`:
@@ -26,14 +27,61 @@ const apiProxy = {
   },
 } as const;
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: {
-    port: 5173,
-    proxy: { ...apiProxy },
-  },
-  preview: {
-    port: 4173,
-    proxy: { ...apiProxy },
-  },
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "VITE_");
+  const headers = securityHeaders(env.VITE_API_URL);
+  return {
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: "frontend-security-policy",
+        transformIndexHtml: {
+          order: "pre",
+          handler() {
+            // Framing directives require HTTP headers; the other protections also travel with the HTML.
+            const policy = securityHeaders(
+              env.VITE_API_URL,
+              mode === "development",
+            )["Content-Security-Policy"].replace(
+              "; frame-ancestors 'none'",
+              "",
+            );
+            return [
+              {
+                tag: "meta",
+                attrs: {
+                  "http-equiv": "Content-Security-Policy",
+                  content: policy,
+                },
+                injectTo: "head-prepend",
+              },
+            ];
+          },
+        },
+        generateBundle() {
+          this.emitFile({
+            type: "asset",
+            fileName: "_headers",
+            source:
+              "/*\n" +
+              Object.entries(headers)
+                .map(([name, value]) => `  ${name}: ${value}`)
+                .join("\n") +
+              "\n",
+          });
+        },
+      },
+    ],
+    server: {
+      headers: securityHeaders(env.VITE_API_URL, true),
+      port: 5173,
+      proxy: { ...apiProxy },
+    },
+    preview: {
+      headers,
+      port: 4173,
+      proxy: { ...apiProxy },
+    },
+  };
 });

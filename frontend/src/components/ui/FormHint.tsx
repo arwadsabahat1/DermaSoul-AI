@@ -9,6 +9,6 @@ export function FormHint({
   tone?: FormHintTone;
   className?: string;
 }) {
-  const toneClass = tone === "error" ? "text-red-800" : "text-forest-900/55";
+  const toneClass = tone === "error" ? "text-red-800" : "text-forest-900/80";
   return <p className={`mt-1 text-xs leading-relaxed ${toneClass} ${className}`.trim()}>{children}</p>;
 }

@@ -25,9 +25,9 @@ class _FakeSession:
         return _FakeQuery(self.rows)
 
 
-RETINOID = Product(id="db-retinoid", name="Adapalene gel", category="pharmacist-guided-otc",
+RETINOID = Product(id="db-retinoid", name="Adapalene 0.1% night gel", category="pharmacist-guided-otc",
                    supported_conditions="Acne", suitable_skin_types="oily")
-ACTIVE = Product(id="db-active", name="Benzoyl peroxide wash", category="otc-active",
+ACTIVE = Product(id="db-active", name="Low-strength benzoyl peroxide acne product", category="otc-active",
                  supported_conditions="Acne", suitable_skin_types="oily")
 CLEANSER = Product(id="db-cleanser", name="Gentle cleanser", category="supportive-skincare",
                    supported_conditions="Acne", suitable_skin_types="oily")
@@ -43,22 +43,29 @@ class ProductTypeMappingTests(unittest.TestCase):
 
 
 class DatabaseProductSafetyTests(unittest.TestCase):
-    def _categories(self, risk_level, red_flags):
-        # Check the product's real category: the bug was that `product_type` itself was mislabelled.
+    def _recommendations(self, risk_level, red_flags):
         result = generate_safe_recommendations(
             predicted_disease="Acne", predicted_skin_type="oily", risk_level=risk_level, red_flags=red_flags,
             db=_FakeSession([RETINOID, ACTIVE, CLEANSER]),
+            max_recommendations=100,
         )
-        return {item["category"] for item in result["recommendations"]}
+        return result["recommendations"]
 
     def test_high_risk_blocks_active_and_pharmacist_guided_database_products(self):
-        categories = self._categories("High", [])
-        self.assertNotIn("otc-active", categories)
-        self.assertNotIn("pharmacist-guided-otc", categories)
-        self.assertIn("supportive-skincare", categories)
+        recommendations = self._recommendations("High", [])
+        types = {item["product_type"] for item in recommendations}
+        self.assertNotIn("otc_active", types)
+        self.assertNotIn("pharmacist_guided_otc", types)
+        self.assertIn("Gentle cleanser", {item["category"] for item in recommendations})
 
     def test_red_flag_blocks_database_otc_actives(self):
-        self.assertNotIn("otc-active", self._categories("Low to Moderate", ["pus_or_infection"]))
+        self.assertNotIn("otc_active", {item["product_type"] for item in
+                                      self._recommendations("Low to Moderate", ["pus_or_infection"])})
+
+    def test_reviewed_actives_remain_available_for_matching_low_risk_conditions(self):
+        names = {item["category"] for item in self._recommendations("Low to Moderate", [])}
+        self.assertIn(ACTIVE.name, names)
+        self.assertIn(RETINOID.name, names)
 
 
 if __name__ == "__main__":

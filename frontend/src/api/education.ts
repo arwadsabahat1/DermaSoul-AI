@@ -11,8 +11,8 @@ export async function fetchArticles(params: {
   return data;
 }
 
-export async function fetchArticle(slug: string) {
-  const { data } = await api.get<EducationArticle>(`/education/${encodeURIComponent(slug)}`);
+export async function fetchArticle(slug: string, signal?: AbortSignal) {
+  const { data } = await api.get<EducationArticle>(`/education/${encodeURIComponent(slug)}`, { signal });
   return data;
 }
 

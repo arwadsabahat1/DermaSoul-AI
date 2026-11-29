@@ -9,21 +9,13 @@ import type { EducationArticleSummary } from "../types/models";
 import { getApiErrorMessage } from "../lib/errors";
 import { ConditionCoverImage } from "../components/ui/ConditionCoverImage";
 import { GlassCard } from "../components/ui/GlassCard";
-import { mergeEducationLibrary } from "../constants/conditionsCatalog";
+import { conditionSlugForArticle, mergeEducationLibrary } from "../constants/conditionsCatalog";
 import { getConditionKnowledgeBySlug } from "../constants/conditionKnowledgeData";
 import { useAuth } from "../contexts/AuthContext";
 import { pickPersonalizedArticles } from "../lib/personalizedEducation";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Skeleton } from "../components/ui/Skeleton";
 import { StateBanner } from "../components/ui/StateBanner";
-
-const badgeFor = (title: string, i: number) => {
-  const pool = ["Very common", "Common", "Frequent"] as const;
-  const sev = ["Mild to moderate", "Variable", "Moderate"] as const;
-  const h = (title.length + i) % pool.length;
-  const s = (title.charCodeAt(0) + i) % sev.length;
-  return { freq: pool[h], severity: sev[s] };
-};
 
 export function EducationPage() {
   const { user } = useAuth();
@@ -121,8 +113,8 @@ export function EducationPage() {
   }, [fullLibrary, search, category]);
 
   return (
-    <div className="text-slate-text">
-      <section className="relative overflow-hidden border-b border-white/10 bg-gradient-to-b from-teal via-teal-strong to-page pb-12 pt-8 md:pb-16 md:pt-12">
+    <div className="ds-library text-slate-text">
+      <section className="ds-editorial-hero relative overflow-hidden pb-12 pt-8 md:pb-16 md:pt-12">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_-20%,rgb(255_255_255/0.16),transparent)]"
@@ -143,6 +135,7 @@ export function EducationPage() {
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/55" />
               <input
+                aria-label="Search the skin library"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by name, symptom, tag…"
@@ -152,6 +145,7 @@ export function EducationPage() {
             <div className="relative md:max-w-[200px]">
               <Filter className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/55" />
               <select
+                aria-label="Filter skin library by category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full cursor-pointer appearance-none rounded-xl border border-white/25 bg-white/15 py-3.5 pl-10 pr-10 text-sm font-semibold text-white outline-none backdrop-blur-md focus:border-white/45"
@@ -183,13 +177,13 @@ export function EducationPage() {
               </h2>
             </div>
             {personalizedPick.note ? (
-              <p className="mt-3 text-sm leading-relaxed text-slate-text/76">{personalizedPick.note}</p>
+              <p className="mt-3 text-sm leading-relaxed text-slate-text/80">{personalizedPick.note}</p>
             ) : (
-              <p className="mt-3 text-sm text-slate-text/65">
+              <p className="mt-3 text-sm text-slate-text/80">
                 Based on your most recent Skin Analysis prediction and categories in the library.
               </p>
             )}
-            <p className="mt-2 text-xs text-slate-text/55">Recommendations are educational prompts, not confirmed diagnoses.</p>
+            <p className="mt-2 text-xs text-slate-text/80">Recommendations are educational prompts, not confirmed diagnoses.</p>
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {personalizedPick.articles.map((a) => (
                 <Link
@@ -198,13 +192,13 @@ export function EducationPage() {
                   className="group flex gap-4 overflow-hidden rounded-2xl border border-card-border bg-card p-4 shadow-sm transition hover:border-teal/35 hover:shadow-md"
                 >
                   <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-page">
-                    <ConditionCoverImage slug={a.slug} alt="" className="h-full w-full object-cover" />
+                    <ConditionCoverImage slug={conditionSlugForArticle(a)} alt="" className="h-full w-full object-cover" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-teal">{a.category}</p>
                     <p className="mt-1 line-clamp-2 font-semibold text-teal-deep group-hover:text-teal">{a.title}</p>
                     {a.summary ? (
-                      <p className="mt-2 line-clamp-2 text-xs text-slate-text/65">{a.summary}</p>
+                      <p className="mt-2 line-clamp-2 text-xs text-slate-text/80">{a.summary}</p>
                     ) : null}
                   </div>
                 </Link>
@@ -212,7 +206,7 @@ export function EducationPage() {
             </div>
           </section>
         ) : user && personalizedPick.loading ? (
-          <p className="mb-8 text-sm text-slate-text/55">Personalizing picks from your profile…</p>
+          <p className="mb-8 text-sm text-slate-text/80">Personalizing picks from your profile…</p>
         ) : null}
 
         <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
@@ -226,34 +220,29 @@ export function EducationPage() {
                 </GlassCard>
               ))
             : null}
-          {sortedItems.map((a, i) => {
-            const { freq, severity } = badgeFor(a.title, i);
+          {sortedItems.map((a) => {
             const isPlaceholder = a.id.startsWith("catalog-");
-            const knowledge = getConditionKnowledgeBySlug(a.slug);
+            const conditionSlug = conditionSlugForArticle(a);
+            const knowledge = getConditionKnowledgeBySlug(conditionSlug);
             const previewSigns = knowledge?.common_signs.slice(0, 3) ?? [];
             const topRedFlag = knowledge?.red_flags[0] ?? null;
-            const overview = knowledge?.brief_overview ?? a.summary ?? null;
+            const overview = a.summary ?? knowledge?.brief_overview ?? null;
             return (
               <article
                 key={a.slug}
-                className="group flex h-full flex-col overflow-hidden rounded-2xl border border-card-border bg-card shadow-card transition hover:-translate-y-1 hover:shadow-lg"
+                className="ds-library-card group flex h-full flex-col overflow-hidden rounded-2xl border border-card-border bg-card shadow-card transition hover:-translate-y-1 hover:shadow-lg"
+                data-reveal
               >
                 <Link to={`/conditions/${a.slug}`} className="flex h-full flex-col">
                   <div className="relative h-44 overflow-hidden bg-page">
                     <ConditionCoverImage
-                      slug={a.slug}
+                      slug={conditionSlug}
                       alt=""
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-teal-deep/85 via-teal-deep/15 to-transparent" />
                     <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgb(255_255_255/0.14),transparent_50%)]" />
                     <div className="absolute bottom-3 left-3 flex flex-wrap gap-2">
-                      <span className="rounded-lg bg-teal px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white shadow-sm">
-                        {freq}
-                      </span>
-                      <span className="rounded-lg bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-teal-deep shadow-sm ring-1 ring-card-border">
-                        {severity}
-                      </span>
                       {isPlaceholder ? (
                         <span className="rounded-lg bg-white/18 px-2.5 py-1 text-[11px] font-semibold text-white ring-1 ring-white/25">
                           Default overview
@@ -270,9 +259,9 @@ export function EducationPage() {
                       {a.title}
                     </h2>
                     {overview ? (
-                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-text/72">{overview}</p>
+                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-text/80">{overview}</p>
                     ) : (
-                      <p className="mt-2 text-sm italic text-slate-text/45">Open for full guidance.</p>
+                      <p className="mt-2 text-sm italic text-slate-text/80">Open for full guidance.</p>
                     )}
                     {previewSigns.length > 0 ? (
                       <div className="mt-3 flex flex-wrap gap-1.5">
