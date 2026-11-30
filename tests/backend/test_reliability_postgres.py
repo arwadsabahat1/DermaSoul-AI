@@ -3,6 +3,7 @@ import io
 import os
 import sys
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -203,6 +204,100 @@ class PostgresReliabilityTests(unittest.TestCase):
         with self.factory() as db:
             row = db.get(ReviewNotification, "mail")
             self.assertEqual((row.email_status, row.attempt_count), ("sent", 1))
+
+    def while_notification_sends(self, operation):
+        with self.factory() as db:
+            db.add(ReviewNotification(id="sending-mail", review_id="patient-case",
+                recipient_id="patient", kind="question_received"))
+            db.commit()
+        entered = threading.Event()
+        release = threading.Event()
+
+        def send(*args, **kwargs):
+            entered.set()
+            self.assertTrue(release.wait(8), "Notification test did not release SMTP")
+            return True
+
+        with mock.patch.object(settings, "SMTP_ENABLED", True), mock.patch.object(outbox, "send_email", side_effect=send):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                delivery = pool.submit(outbox.deliver_review_notification, "sending-mail")
+                try:
+                    self.assertTrue(entered.wait(5), "Notification did not reach SMTP")
+                    operation()
+                finally:
+                    release.set()
+                delivery.result(timeout=5)
+
+    def test_status_update_does_not_wait_for_notification_smtp(self):
+        def update():
+            with self.factory() as db:
+                db.execute(text("SET LOCAL lock_timeout='300ms'"))
+                workflow.change_status(db, "patient-case", ReviewStatusRequest(status="in_review"), db.get(User, "doctor"))
+        self.while_notification_sends(update)
+        with self.factory() as db:
+            self.assertEqual(db.get(DoctorReview, "patient-case").status, "in_review")
+            self.assertEqual(db.query(ReviewNotification).filter_by(kind="review_started").count(), 1)
+
+    def test_feedback_publication_does_not_wait_for_notification_smtp(self):
+        def publish():
+            with self.factory() as db:
+                db.execute(text("SET LOCAL lock_timeout='300ms'"))
+                reviews.submit_review(db, "patient-case", SubmitReviewRequest(
+                    assessment="Synthetic assessment", advice="Synthetic advice", follow_up="One week"), db.get(User, "doctor"))
+        self.while_notification_sends(publish)
+        with self.factory() as db:
+            self.assertEqual(db.get(DoctorReview, "patient-case").status, "reviewed")
+
+    def test_booking_does_not_wait_for_notification_smtp(self):
+        def book():
+            with self.factory() as db:
+                db.execute(text("SET LOCAL lock_timeout='300ms'"))
+                appointments.request_appointment(db, AppointmentRequest(review_id="patient-case", slot_id="slot"), db.get(User, "patient"))
+        self.while_notification_sends(book)
+        with self.factory() as db:
+            self.assertEqual(db.query(ReviewAppointment).count(), 1)
+
+    def test_withdrawal_still_waits_for_inflight_notification(self):
+        attempted = threading.Event()
+        backend_pid = []
+
+        def observe(connection, _cursor, statement, _parameters, _context, _executemany):
+            if "FROM doctor_reviews" in statement and "FOR UPDATE" in statement:
+                backend_pid.append(connection.connection.driver_connection.get_backend_pid())
+                attempted.set()
+
+        def withdraw():
+            with self.factory() as db:
+                db.execute(text("SET LOCAL lock_timeout='5s'"))
+                doctor_review_router.withdraw("patient-case", BackgroundTasks(), db.get(User, "patient"), db)
+
+        def check_guard():
+            sqlalchemy_event.listen(self.environment.engine, "before_cursor_execute", observe)
+            pool = ThreadPoolExecutor(max_workers=1)
+            future = pool.submit(withdraw)
+            try:
+                self.assertTrue(attempted.wait(2), "Withdrawal did not request its exclusive case lock")
+                deadline = time.monotonic() + 2
+                waiting = False
+                while time.monotonic() < deadline:
+                    with self.environment.engine.connect() as connection:
+                        waiting = connection.scalar(text("SELECT wait_event_type='Lock' FROM pg_stat_activity WHERE pid=:pid"),
+                            {"pid": backend_pid[0]})
+                    if waiting:
+                        break
+                    time.sleep(.01)
+                self.assertTrue(waiting, "Withdrawal did not retain the notification privacy lock")
+                self.assertFalse(future.done())
+            finally:
+                sqlalchemy_event.remove(self.environment.engine, "before_cursor_execute", observe)
+                # The outer helper releases SMTP after this callback returns.
+                pool.shutdown(wait=False)
+            self.withdrawal_future = future
+
+        self.while_notification_sends(check_guard)
+        self.withdrawal_future.result(timeout=5)
+        with self.factory() as db:
+            self.assertEqual(db.get(DoctorReview, "patient-case").status, "withdrawn")
 
     def test_parallel_new_jobs_respect_global_and_per_patient_queue_limits(self):
         content = photo_bytes()
