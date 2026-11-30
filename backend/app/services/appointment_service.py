@@ -88,7 +88,9 @@ def request_appointment(db, data, patient):
     # foreign-key checks made by a simultaneous case withdrawal's audit events.
     # FOR UPDATE would deadlock with withdrawal: user -> case versus case -> user.
     db.query(User).filter(User.id == patient.id).with_for_update(key_share=True).one()
-    case = db.query(DoctorReview).filter_by(id=existing.id, patient_id=patient.id).with_for_update().populate_existing().one()
+    # Booking never changes case identity; stay compatible with the SMTP KEY SHARE
+    # guard while still excluding concurrent case changes and withdrawal.
+    case = db.query(DoctorReview).filter_by(id=existing.id, patient_id=patient.id).with_for_update(key_share=True).populate_existing().one()
     require_open(case)
     slot = db.query(AppointmentSlot).filter_by(id=data.slot_id, dermatologist_id=case.dermatologist_id,
                 doctor_user_id=case.doctor_user_id).with_for_update().populate_existing().first()
