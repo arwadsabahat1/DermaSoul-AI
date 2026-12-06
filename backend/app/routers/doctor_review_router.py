@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import func
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -152,17 +153,27 @@ def submit(case_id: str, data: SubmitReviewRequest, tasks: BackgroundTasks,
 
 @router.post("/cases/{case_id}/withdraw")
 def withdraw(case_id: str, tasks: BackgroundTasks, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    case = db.query(DoctorReview).filter(DoctorReview.id == case_id, DoctorReview.patient_id == user.id).with_for_update().first()
-    if not case:
-        raise HTTPException(404, "Review request not found.")
-    if case.status != "withdrawn":
-        case.status, case.withdrawn_at = "withdrawn", service.now()
-        from app.services.review_workflow_service import cancel_case_appointments
-        events = cancel_case_appointments(db, case, user)
-        audit(db, user, "case.withdrawn", case=case, role="patient")
-        db.flush()
-        event_ids = [event.id for event in events]
+    event_ids = []
+    try:
+        case = db.query(DoctorReview).filter(DoctorReview.id == case_id, DoctorReview.patient_id == user.id).with_for_update().first()
+        if not case:
+            raise HTTPException(404, "Review request not found.")
+        if case.status != "withdrawn":
+            case.status, case.withdrawn_at = "withdrawn", service.now()
+            from app.services.review_workflow_service import cancel_case_appointments
+            events = cancel_case_appointments(db, case, user)
+            audit(db, user, "case.withdrawn", case=case, role="patient")
+            db.flush()
+            event_ids = [event.id for event in events]
+        result = service.case_summary(case)
         db.commit()
-        for event_id in event_ids:
-            tasks.add_task(deliver_review_notification, event_id)
-    return service.case_summary(case)
+    except DBAPIError as error:
+        db.rollback()
+        if getattr(error.orig, "pgcode", None) in {"55P03", "40P01", "40001"}:
+            raise HTTPException(409,
+                "This case is being updated. Sharing has not been stopped. Please try again in a moment.",
+                headers={"Retry-After": "1"}) from None
+        raise
+    for event_id in event_ids:
+        tasks.add_task(deliver_review_notification, event_id)
+    return result

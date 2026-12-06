@@ -204,6 +204,72 @@ class PostgresReliabilityTests(unittest.TestCase):
             row = db.get(ReviewNotification, "mail")
             self.assertEqual((row.email_status, row.attempt_count), ("sent", 1))
 
+    def while_notification_sends(self, operation):
+        with self.factory() as db:
+            db.add(ReviewNotification(id="sending-mail", review_id="patient-case",
+                recipient_id="patient", kind="question_received"))
+            db.commit()
+        entered = threading.Event()
+        release = threading.Event()
+
+        def send(*args, **kwargs):
+            entered.set()
+            self.assertTrue(release.wait(8), "Notification test did not release SMTP")
+            return True
+
+        with mock.patch.object(settings, "SMTP_ENABLED", True), mock.patch.object(outbox, "send_email", side_effect=send):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                delivery = pool.submit(outbox.deliver_review_notification, "sending-mail")
+                try:
+                    self.assertTrue(entered.wait(5), "Notification did not reach SMTP")
+                    operation()
+                finally:
+                    release.set()
+                delivery.result(timeout=5)
+
+    def test_status_update_does_not_wait_for_notification_smtp(self):
+        def update():
+            with self.factory() as db:
+                db.execute(text("SET LOCAL lock_timeout='300ms'"))
+                workflow.change_status(db, "patient-case", ReviewStatusRequest(status="in_review"), db.get(User, "doctor"))
+        self.while_notification_sends(update)
+        with self.factory() as db:
+            self.assertEqual(db.get(DoctorReview, "patient-case").status, "in_review")
+            self.assertEqual(db.query(ReviewNotification).filter_by(kind="review_started").count(), 1)
+
+    def test_feedback_publication_does_not_wait_for_notification_smtp(self):
+        def publish():
+            with self.factory() as db:
+                db.execute(text("SET LOCAL lock_timeout='300ms'"))
+                reviews.submit_review(db, "patient-case", SubmitReviewRequest(
+                    assessment="Synthetic assessment", advice="Synthetic advice", follow_up="One week"), db.get(User, "doctor"))
+        self.while_notification_sends(publish)
+        with self.factory() as db:
+            self.assertEqual(db.get(DoctorReview, "patient-case").status, "reviewed")
+
+    def test_booking_does_not_wait_for_notification_smtp(self):
+        def book():
+            with self.factory() as db:
+                db.execute(text("SET LOCAL lock_timeout='300ms'"))
+                appointments.request_appointment(db, AppointmentRequest(review_id="patient-case", slot_id="slot"), db.get(User, "patient"))
+        self.while_notification_sends(book)
+        with self.factory() as db:
+            self.assertEqual(db.query(ReviewAppointment).count(), 1)
+
+    def test_withdrawal_ends_doctor_access_without_waiting_for_smtp(self):
+        def withdraw():
+            with self.factory() as db:
+                db.execute(text("SET LOCAL lock_timeout='300ms'"))
+                result = doctor_review_router.withdraw("patient-case", BackgroundTasks(), db.get(User, "patient"), db)
+                self.assertEqual(result["status"], "withdrawn")
+            with self.factory() as db:
+                with self.assertRaises(HTTPException) as denied:
+                    reviews.authorised_case(db, "patient-case", db.get(User, "doctor"))
+                self.assertEqual(denied.exception.status_code, 404)
+        self.while_notification_sends(withdraw)
+        with self.factory() as db:
+            self.assertEqual(db.get(DoctorReview, "patient-case").status, "withdrawn")
+
     def test_parallel_new_jobs_respect_global_and_per_patient_queue_limits(self):
         content = photo_bytes()
         def operation(index):
