@@ -12,6 +12,8 @@ async function appointments(page: Page, initial: Outcome, patient = false, futur
       ends_at: new Date(stamp.getTime() + 1_800_000).toISOString(), mode: "video", location: "", is_active: true } });
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
+    // Vite serves source modules under /src/api/; those are not HTTP API calls.
+    if (!path.startsWith("/api/")) { await route.continue(); return; }
     if (path.endsWith("/appointments/test-appointment/status")) {
       const body = route.request().postDataJSON(); changes.push(body); status = body.status;
       await route.fulfill({ json: row() }); return;

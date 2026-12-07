@@ -87,7 +87,10 @@ def authorised_case(db, case_id, user, *, lock=False):
     access = active_access(db, user_id=user.id, lock=lock) if existing.patient_id != user.id else None
     query = db.query(DoctorReview).filter(DoctorReview.id == case_id)
     if lock:
-        query = query.with_for_update().populate_existing()
+        # Serialize clinical updates without blocking the outbox's KEY SHARE guard
+        # during SMTP. Case identities stay immutable; withdrawal/revocation keep
+        # their explicit FOR UPDATE locks so ending access still waits for delivery.
+        query = query.with_for_update(key_share=True).populate_existing()
     case = query.first()
     if not case or (case.patient_id != user.id and not (
         access and access.dermatologist_id == case.dermatologist_id
