@@ -72,7 +72,7 @@ Pydantic schemas validate incoming request data and format outgoing responses.
 **TokenResponse (Response)**
 ```python
 {
-  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "access_token": "<EXAMPLE_TOKEN>",
   "token_type": "bearer"
 }
 ```
@@ -465,7 +465,7 @@ Authenticates user and returns JWT token.
 **Response (200 OK):**
 ```json
 {
-  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1NTBlODQwMC1lMjliLTQxZDQtYTcxNi00NDY2NTU0NDAwMDAiLCJleHAiOjE2ODU2NDY2MDB9.7....",
+  "access_token": "<EXAMPLE_TOKEN>",
   "token_type": "bearer"
 }
 ```

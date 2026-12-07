@@ -213,6 +213,14 @@ npm install
 npm run dev
 ```
 
+\\to run the TESTs the script is\\
+
+//cd E:\DermaSoul-AI\backend
+.\venv\Scripts\Activate.ps1
+$env:PYTHONPATH="."; python ..\tests\report\run_report_tests.py
+//
+
+
 **Admin bootstrap:** `python -m app.scripts.create_admin --email ... --password ...` (from `backend` with venv active).  
 **Seeds:** `seed_education_articles`, `seed_products_from_rag`, migrations under `app/scripts/` as applicable.
 

@@ -95,5 +95,5 @@ class AppointmentRequest(ReviewInput):
 
 
 class AppointmentStatusRequest(ReviewInput):
-    status: Literal["confirmed", "declined", "cancelled", "completed"]
+    status: Literal["confirmed", "declined", "cancelled", "completed", "expired", "not_attended"]
     note: str = Field(default="", max_length=1000)

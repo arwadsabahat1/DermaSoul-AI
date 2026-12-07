@@ -393,7 +393,7 @@ python test_pdf_generation.py
 ℹ Registering user: test_pdf_1705328422@dermasoul.test
 ✓ User registered successfully
 ℹ User ID: 550e8400-e29b-41d4-a716-446655440000
-ℹ Token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+Token: <EXAMPLE_TOKEN>
 
 ══════════════════════════════════════════════════════════════════
   Step 2: Profile Setup

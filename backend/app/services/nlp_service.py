@@ -1,6 +1,7 @@
 import re
 
 from app.services.nlp_pipeline import run_nlp_pipeline
+from app.services.nlp_negation_service import has_affirmed_term, mask_resolved_history
 
 SYMPTOM_KEYWORDS = {
     "itching": ["itch", "itchy", "itching", "khujli"],
@@ -116,7 +117,7 @@ def extract_symptoms(text: str) -> list[str]:
 
     for symptom, keywords in SYMPTOM_KEYWORDS.items():
         for keyword in keywords:
-            if contains_keyword(normalized, keyword):
+            if has_affirmed_term(normalized, keyword):
                 found_symptoms.append(symptom)
                 break
 
@@ -127,14 +128,14 @@ def extract_symptom_keyword_hits(text: str) -> dict[str, list[str]]:
     normalized = normalize_text(text)
     hits: dict[str, list[str]] = {}
     for symptom, keywords in SYMPTOM_KEYWORDS.items():
-        matched = [keyword for keyword in keywords if contains_keyword(normalized, keyword)]
+        matched = [keyword for keyword in keywords if has_affirmed_term(normalized, keyword)]
         if matched:
             hits[symptom] = sorted(list(set(matched)))
     return hits
 
 
 def extract_duration_from_text(text: str) -> str | None:
-    normalized = normalize_text(text)
+    normalized = normalize_text(mask_resolved_history(text))
 
     for pattern in DURATION_PATTERNS:
         match = re.search(pattern, normalized)
@@ -167,15 +168,15 @@ def infer_severity_from_text(text: str) -> str | None:
     normalized = normalize_text(text)
 
     for word in SEVERE_WORDS:
-        if word in normalized:
+        if has_affirmed_term(normalized, word):
             return "severe"
 
     for word in MODERATE_WORDS:
-        if word in normalized:
+        if has_affirmed_term(normalized, word):
             return "moderate"
 
     for word in MILD_WORDS:
-        if word in normalized:
+        if has_affirmed_term(normalized, word):
             return "mild"
 
     return None

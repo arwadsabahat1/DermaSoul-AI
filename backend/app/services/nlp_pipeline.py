@@ -4,7 +4,7 @@ from typing import Any
 
 from app.services.nlp_classification_service import classify_severity, classify_urgency
 from app.services.nlp_entities_service import extract_medical_entities_with_source
-from app.services.nlp_negation_service import detect_negated_terms, is_negated
+from app.services.nlp_negation_service import detect_negated_terms, is_negated, mask_resolved_history, resolved_history_spans
 from app.services.nlp_normalization_service import deduplicate_canonical
 
 URGENCY_FOLLOWUP = "Any fever, discharge, bleeding, or breathing symptoms right now?"
@@ -39,10 +39,16 @@ def run_nlp_pipeline(
 ) -> dict[str, Any]:
     merged = "\n".join([symptoms_text or "", medical_history or ""]).strip()
     entities, model_used = extract_medical_entities_with_source(merged)
+    historical_spans = resolved_history_spans(merged)
+    # Retain historical entities for traceability, but do not treat them as current.
+    for entity in entities:
+        if any(left <= int(entity.get("start", 0)) < right for left, right in historical_spans):
+            entity["temporality"] = "historical_resolved"
+    current_entities = [e for e in entities if e.get("temporality") != "historical_resolved"]
 
     symptom_terms = [
         entity["text"]
-        for entity in entities
+        for entity in current_entities
         if str(entity.get("label", "")).upper() in {"SYMPTOM", "ENTITY"}
     ]
     negated = detect_negated_terms(merged, symptom_terms)
@@ -50,7 +56,7 @@ def run_nlp_pipeline(
     extracted_symptoms = deduplicate_canonical(
         [
             str(entity.get("normalized") or entity.get("text") or "")
-            for entity in entities
+            for entity in current_entities
             if str(entity.get("label", "")).upper() in {"SYMPTOM", "ENTITY"}
             and not is_negated(merged, int(entity.get("start", 0)))
         ]
@@ -64,13 +70,13 @@ def run_nlp_pipeline(
     final_severity = max((severity.label, supplied), key=lambda label: severity_rank.get(label, 0))
     if final_severity == supplied and severity_rank.get(supplied, 0) > severity_rank[severity.label]:
         severity.rationale = "Reported severity raises the assessment above the narrative estimate."
-    model_duration = next((e["text"] for e in entities if e["label"] == "DURATION"), None)
-    extracted_duration = supplied_duration or _extract_duration(merged) or model_duration
+    model_duration = next((e["text"] for e in current_entities if e["label"] == "DURATION"), None)
+    extracted_duration = supplied_duration or _extract_duration(mask_resolved_history(merged)) or model_duration
 
     followup_candidates: list[str] = []
     if not extracted_duration:
         followup_candidates.append("How long has this been present and is it getting worse?")
-    if not any(e["label"] == "BODY_PART" for e in entities):
+    if not any(e["label"] == "BODY_PART" for e in current_entities):
         followup_candidates.append("Which exact body area is affected?")
     if urgency.label in {"high", "moderate"}:
         followup_candidates.append(URGENCY_FOLLOWUP)

@@ -1,0 +1,22 @@
+{
+  "model": "EfficientNet-B1",
+  "task": "Three-class facial skin-type classification",
+  "checkpoint": "backend/app/ml/ml_models/skin_type_model.pth",
+  "checkpoint_sha256": "2ee01bf5ff8cd57fc152c0b87304112cdcc3e8a27ec153402987744bf71a2296",
+  "classes_in_output_order": ["dry", "normal", "oily"],
+  "input_size": [240, 240],
+  "normalization_mean": [0.485, 0.456, 0.406],
+  "normalization_std": [0.229, 0.224, 0.225],
+  "dataset": "muttaqin1113/faceskintype",
+  "training_script": "training/kaggle/skin_type_research/train_b1_baseline.py",
+  "split_sizes": {"train": 461, "validation": 99, "test": 99},
+  "validation_accuracy": 0.8484848484848485,
+  "heldout_test_accuracy": 0.7878787878787878,
+  "activated_on": "2026-12-02",
+  "limitations": [
+    "Patient independence and clinical validity have not been established.",
+    "A facial-image benchmark does not establish accuracy on body photographs.",
+    "A trustworthy accuracy comparison against the previous deployed model is unavailable.",
+    "No guarantee is made for an individual user's image."
+  ]
+}

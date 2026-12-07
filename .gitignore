@@ -51,3 +51,35 @@ frontend/test-results/
 frontend/playwright-report/
 tests/load/results/
 tests/security/results/
+
+# Local tooling, credentials, generated reports and personal working notes
+/.tools/
+/.aws/
+/.codex/
+/.agents/
+*.pem
+*.key
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+**/kaggle.json
+/VIVA PREP.md
+/cracked DERMASOUL.md
+
+# Publish reusable training source only; datasets, exports and run artefacts stay local.
+/training/*
+!/training/kaggle/
+/training/kaggle/*
+!/training/kaggle/disease_candidate/
+!/training/kaggle/skin_type_research/
+/training/kaggle/disease_candidate/*
+!/training/kaggle/disease_candidate/*.py
+!/training/kaggle/disease_candidate/*.ipynb
+/training/kaggle/skin_type_research/*
+!/training/kaggle/skin_type_research/*.py
+!/training/model_releases/
+/training/model_releases/*
+!/training/model_releases/b1-faceskintype-20261202/
+/training/model_releases/b1-faceskintype-20261202/*
+!/training/model_releases/b1-faceskintype-20261202/model-card.json

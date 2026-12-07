@@ -88,7 +88,9 @@ def request_appointment(db, data, patient):
     # foreign-key checks made by a simultaneous case withdrawal's audit events.
     # FOR UPDATE would deadlock with withdrawal: user -> case versus case -> user.
     db.query(User).filter(User.id == patient.id).with_for_update(key_share=True).one()
-    case = db.query(DoctorReview).filter_by(id=existing.id, patient_id=patient.id).with_for_update().populate_existing().one()
+    # Booking never changes case identity; stay compatible with the SMTP KEY SHARE
+    # guard while still excluding concurrent case changes and withdrawal.
+    case = db.query(DoctorReview).filter_by(id=existing.id, patient_id=patient.id).with_for_update(key_share=True).populate_existing().one()
     require_open(case)
     slot = db.query(AppointmentSlot).filter_by(id=data.slot_id, dermatologist_id=case.dermatologist_id,
                 doctor_user_id=case.doctor_user_id).with_for_update().populate_existing().first()
@@ -135,15 +137,16 @@ def change_appointment(db, appointment_id, data, user):
     slot = db.get(AppointmentSlot, row.slot_id)
     patient_action = case.patient_id == user.id
     if patient_action and data.status != "cancelled":
-        raise HTTPException(403, "Only the assigned doctor can confirm, decline or complete an appointment.")
-    transitions = {"requested": {"confirmed", "declined", "cancelled"}, "confirmed": {"cancelled", "completed"}}
+        raise HTTPException(403, "Only the assigned doctor can change an appointment outcome.")
+    transitions = {"requested": {"confirmed", "declined", "cancelled", "expired"},
+                   "confirmed": {"cancelled", "completed", "not_attended"}}
     if row.status == data.status:
         return row, None
     if data.status not in transitions.get(row.status, set()):
         raise HTTPException(409, "This appointment can no longer make that status change.")
-    if data.status == "completed":
+    if data.status in {"completed", "expired", "not_attended"}:
         if utc(slot.ends_at) > now():
-            raise HTTPException(409, "An appointment can be marked completed after its scheduled end.")
+            raise HTTPException(409, "An appointment outcome can be recorded after its scheduled end.")
     elif utc(slot.starts_at) <= now():
         raise HTTPException(409, "This appointment time has already started.")
     if data.status == "declined" and len(data.note.strip()) < 5:

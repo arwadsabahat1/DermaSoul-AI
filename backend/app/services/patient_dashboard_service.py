@@ -13,7 +13,7 @@ from app.services.doctor_review_service import now
 
 OPEN = ("accepted", "in_review", "reviewed")
 ACTIVE = ("pending", *OPEN)
-APPOINTMENT_ACTIONS = tuple("appointment." + state for state in ("confirmed", "declined", "cancelled", "completed"))
+APPOINTMENT_ACTIONS = tuple("appointment." + state for state in ("confirmed", "declined", "cancelled", "completed", "expired", "not_attended"))
 
 
 def available_doctor():

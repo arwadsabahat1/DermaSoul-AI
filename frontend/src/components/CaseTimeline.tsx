@@ -25,6 +25,8 @@ const events: Record<string, { patient: string; doctor?: string; section?: strin
   appointment_declined: { patient: "The appointment request was declined", section: "case-appointments", action: "View appointments" },
   appointment_cancelled: { patient: "The appointment was cancelled", section: "case-appointments", action: "View appointments" },
   appointment_completed: { patient: "The appointment was marked completed", section: "case-appointments", action: "View appointments" },
+  appointment_expired: { patient: "The unconfirmed appointment request was closed as expired", section: "case-appointments", action: "View appointments" },
+  appointment_not_attended: { patient: "The appointment was marked not attended", section: "case-appointments", action: "View appointments" },
 };
 
 export function CaseTimeline({ review }: { review: ReviewDetail }) {

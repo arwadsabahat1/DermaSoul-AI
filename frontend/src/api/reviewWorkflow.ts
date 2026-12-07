@@ -6,7 +6,7 @@ export interface CaseQuestion { id: string; question: string; answer: string | n
 export interface ReviewCorrection { id: string; author_name: string; reason: string; correction: string; created_at: string }
 export interface ProgressUpdate { id: string; symptoms: string; has_photo: boolean; created_at: string; consented_at: string }
 export interface AppointmentSlot { id: string; dermatologist_id: string; starts_at: string; ends_at: string; mode: "in_person" | "video" | "phone"; location: string; is_active: boolean }
-export interface Appointment { id: string; review_id: string; status: "requested" | "confirmed" | "declined" | "cancelled" | "completed"; doctor_name: string; patient_name: string; patient_note: string; doctor_note: string; is_patient: boolean; case_shared: boolean; slot: AppointmentSlot; created_at: string; updated_at: string }
+export interface Appointment { id: string; review_id: string; status: "requested" | "confirmed" | "declined" | "cancelled" | "completed" | "expired" | "not_attended"; doctor_name: string; patient_name: string; patient_note: string; doctor_note: string; is_patient: boolean; case_shared: boolean; slot: AppointmentSlot; created_at: string; updated_at: string }
 export interface ActivityItem { id: string; actor_email: string | null; actor_role: string; action: string; review_id: string | null; resource_type: string; resource_id: string | null; created_at: string }
 export interface DeliveryItem { id: string; kind: string; message: string; email_status: string; attempt_count: number; next_attempt_at: string | null; created_at: string }
 export const setReviewStatus = async (id: string, status: "accepted" | "in_review" | "declined", reason = "") =>

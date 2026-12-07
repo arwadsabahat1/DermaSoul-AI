@@ -810,7 +810,7 @@ python -m app.scripts.migrate_ai_platform_upgrade
 python -c "import secrets; print('JWT_SECRET_KEY=' + secrets.token_hex(32))"
 
 # Output example:
-# JWT_SECRET_KEY=a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6
+# JWT_SECRET_KEY=<GENERATE_A_RANDOM_SECRET_LOCALLY>
 
 # Copy this to .env file
 ```
@@ -829,7 +829,7 @@ ENVIRONMENT=production
 DATABASE_URL=postgresql://user:password@db-hostname:5432/dermasoul_ai
 
 # Security
-JWT_SECRET_KEY=a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6
+JWT_SECRET_KEY=<GENERATE_A_RANDOM_SECRET_LOCALLY>
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=60
 

@@ -16,6 +16,8 @@ MESSAGES = {
     "appointment_declined": "Your appointment request has been declined.",
     "appointment_cancelled": "An appointment has been cancelled.",
     "appointment_completed": "Your appointment has been marked completed.",
+    "appointment_expired": "Your unconfirmed appointment request has been closed as expired.",
+    "appointment_not_attended": "Your dermatologist has marked the appointment as not attended. Sign in to view the details.",
 }
 
 
