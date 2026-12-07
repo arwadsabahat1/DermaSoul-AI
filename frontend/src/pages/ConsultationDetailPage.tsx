@@ -18,6 +18,7 @@ import { RetrievalNotice } from "../components/ui/RetrievalNotice";
 import { getApiErrorMessage } from "../lib/errors";
 import { riskStyles } from "../lib/risk";
 import { DoctorReviewRequest } from "../components/DoctorReviewRequest";
+import { KnowledgeReferences } from "../components/KnowledgeReferences";
 
 function ListBlock({ title, rows }: { title: string; rows: string[] | null | undefined }) {
   if (!rows?.length) return null;
@@ -315,16 +316,7 @@ export function ConsultationDetailPage() {
             </GlassCard>
           ) : null}
 
-          {c.retrieved_knowledge?.length ? (
-            <GlassCard>
-              <h3 className="text-lg font-medium">Knowledge snippets</h3>
-              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-forest-900/80">
-                {c.retrieved_knowledge.map((k) => (
-                  <li key={k}>{k}</li>
-                ))}
-              </ul>
-            </GlassCard>
-          ) : null}
+          <KnowledgeReferences key={c.id} assessment={c} />
         </div>
       </motion.div>
     </div>
