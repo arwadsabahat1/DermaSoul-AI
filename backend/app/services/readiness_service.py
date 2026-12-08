@@ -29,6 +29,7 @@ def probe_readiness() -> tuple[dict, int]:
     from app.ml.skin_type_model import skin_type_model
     from app.services.nlp_entities_service import _get_ner_pipeline
     from app.services.rag_embedding_service import _get_sentence_transformer
+    from app.services.image_suitability_service import load_skin_input_model
 
     with _probe_lock:
         try:
@@ -36,14 +37,14 @@ def probe_readiness() -> tuple[dict, int]:
                 connection.execute(text("SELECT 1"))
         except Exception:
             return {"status": "unavailable", "ready": False, "database": "unavailable", "scope": "process"}, 503
-        for loader in (disease_model.load_model, skin_type_model.load_model, _get_ner_pipeline, _get_sentence_transformer):
+        for loader in (load_skin_input_model, disease_model.load_model, skin_type_model.load_model, _get_ner_pipeline, _get_sentence_transformer):
             try:
                 loader()
             except Exception:
                 # Each tracked loader records its real failure; no fabricated loaded flag.
                 pass
         models = get_model_registry_snapshot()
-        ready = all(model.ready for model in models if model.name in {"disease_model", "skin_type_model"})
+        ready = all(model.ready for model in models if model.name in {"disease_model", "skin_type_model", "skin_input_model"})
         fully_ready = all(model.ready for model in models)
         return {
             "status": "ready" if fully_ready else "degraded" if ready else "unavailable",

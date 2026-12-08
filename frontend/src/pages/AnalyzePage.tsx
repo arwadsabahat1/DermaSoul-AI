@@ -122,6 +122,7 @@ export function AnalyzePage() {
   const [jobError, setJobError] = useState<string | null>(null);
   const [jobsRevision, setJobsRevision] = useState(0);
   const submission = useRef<{ fingerprint: string; key: string } | null>(null);
+  const notifiedFailures = useRef(new Set<string>());
   const isQueued = job?.status === "queued" || job?.status === "processing";
   const selectedJobId = searchParams.get("job");
   useUnsavedChanges(!job && !selectedJobId && Boolean(file || symptoms || affectedArea || recentChanges || duration || severity || medicalHistory));
@@ -159,7 +160,18 @@ export function AnalyzePage() {
           }
           return;
         }
-        if (next.status === "failed") { setJobsRevision(value => value + 1); return; }
+        if (next.status === "failed") {
+          if (!notifiedFailures.current.has(next.id)) {
+            notifiedFailures.current.add(next.id);
+            // The persistent StateBanner supplies the accessible alert. The
+            // visual toast does not announce the same message a second time.
+            toast.error(next.error_message || "Analysis could not complete. Please try again.", {
+              id: `analysis-failed-${next.id}`, duration: 8000,
+              ariaProps: { role: "status", "aria-live": "off" },
+            });
+          }
+          setJobsRevision(value => value + 1); return;
+        }
       } catch (error) {
         if (!active) return;
         const status = (error as { response?: { status?: number } }).response?.status;
@@ -494,7 +506,7 @@ export function AnalyzePage() {
         {isQueued ? <p className="mt-2 text-sm text-forest-900/80">{job.status === "processing" ? "Your photo and symptoms are being reviewed." : job.worker_available ? "Your request is saved and waiting its turn." : "Your request is saved. Processing will begin when the analysis service is available."} You can leave this page and return from your dashboard.</p> : null}
         {job.error_message ? <StateBanner tone={job.status === "failed" ? "error" : "info"}>{job.error_message}</StateBanner> : null}
         {job.consultation_id ? <Link className="mt-3 inline-block font-semibold text-teal-deep underline" to={`/app/consultations/${job.consultation_id}`}>Open saved assessment</Link> : null}
-        {!isQueued ? <div className="mt-3"><Button variant="secondary" onClick={() => { submission.current = null; setJob(null); setResult(null); setJobError(null); setSearchParams({}, { replace: true }); }}>Start another analysis</Button></div> : null}
+        {!isQueued ? <div className="mt-3"><Button variant="secondary" onClick={() => { submission.current = null; if (job.status === "failed") setFile(null); setJob(null); setResult(null); setJobError(null); setSearchParams({}, { replace: true }); }}>{job.status === "failed" ? "Choose another photo" : "Start another analysis"}</Button></div> : null}
       </GlassCard> : null}
       {jobError ? <StateBanner tone="error">{jobError}</StateBanner> : null}
       {busy ? (

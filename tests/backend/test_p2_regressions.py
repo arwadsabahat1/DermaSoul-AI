@@ -129,10 +129,12 @@ class ModelStatusTests(unittest.TestCase):
                 raise RuntimeError("test load failure")
         for failed, expected_code, expected_status in (
             (None, 200, "ready"), ("embedding_model", 200, "degraded"), ("disease_model", 503, "unavailable"),
+            ("skin_input_model", 503, "unavailable"),
         ):
             with self.subTest(failed=failed), mock.patch.object(readiness_service, "engine"), \
                     mock.patch("app.ml.disease_model.disease_model.load_model", side_effect=lambda: load("disease_model", failed)), \
                     mock.patch("app.ml.skin_type_model.skin_type_model.load_model", side_effect=lambda: load("skin_type_model", failed)), \
+                    mock.patch("app.services.image_suitability_service.load_skin_input_model", side_effect=lambda: load("skin_input_model", failed)), \
                     mock.patch("app.services.nlp_entities_service._get_ner_pipeline", side_effect=lambda: load("nlp_entity_model", failed)), \
                     mock.patch.object(rag_embedding_service, "_get_sentence_transformer", side_effect=lambda: load("embedding_model", failed)):
                 payload, code = readiness_service.probe_readiness()

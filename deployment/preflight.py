@@ -121,19 +121,23 @@ def inspect_assets(values, web_root):
     identities = {}
     web = Path(web_root).resolve()
     for name in ("UPLOAD_DIR", "HF_CACHE_DIR", "DIAGNOSIS_MODEL_PATH", "SKIN_TYPE_MODEL_PATH",
-                 "NLP_ENTITY_MODEL", "RAG_EMBEDDING_MODEL", "RAG_RERANKER_MODEL"):
+                 "NLP_ENTITY_MODEL", "RAG_EMBEDDING_MODEL", "RAG_RERANKER_MODEL", "SKIN_INPUT_MODEL_PATH"):
         raw = values.get(name, "") or ""
         path = Path(raw).expanduser()
         # An explicit absolute path avoids accidentally checking the operator's cwd.
         private = bool(raw) and path.is_absolute() and not path.resolve().is_relative_to(web)
-        present = private and (path.is_file() if name.endswith("MODEL_PATH") else path.is_dir())
-        if present and name.endswith("MODEL_PATH"):
+        checkpoint = name in {"DIAGNOSIS_MODEL_PATH", "SKIN_TYPE_MODEL_PATH"}
+        present = private and (path.is_file() if checkpoint else path.is_dir())
+        if present and checkpoint:
             present = path.stat().st_size > 0
             if present:
                 identities[name] = {"sha256": digest_file(path), "size_bytes": path.stat().st_size}
         if present and name in {"NLP_ENTITY_MODEL", "RAG_EMBEDDING_MODEL", "RAG_RERANKER_MODEL"}:
             present = (path / "config.json").is_file() and any(
                 item.is_file() and item.suffix in {".safetensors", ".bin"} for item in path.iterdir())
+        if present and name == "SKIN_INPUT_MODEL_PATH":
+            present = all((path/file).is_file() and (path/file).stat().st_size > 0
+                          for file in ("config.json", "preprocessor_config.json", "tokenizer.json", "model.safetensors"))
         checks.append({"check": name.lower() + "_private_and_present", "status": "passed" if present else "failed",
             "explanation": "Required assets and writable storage must exist outside the public web root; ownership still needs host verification."})
     return checks, identities

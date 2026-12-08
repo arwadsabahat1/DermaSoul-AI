@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dashboard-token" content="__DASHBOARD_TOKEN__">
+  <title>DermaSoul · Test control</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="topline"><a class="brand" href="/">D<span>DermaSoul</span></a><span class="local"><i></i> LOCAL DEVELOPER TOOL</span></header>
+    <section class="hero" aria-labelledby="title">
+      <p class="eyebrow">CONFIDENCE BEFORE A RELEASE</p>
+      <h1 id="title">One place.<br><span>Every automated check.</span></h1>
+      <p class="intro">Run the application checks in sequence. See what passed, what failed, and what still needs attention.</p>
+      <div class="controls">
+        <div class="select-label"><label for="profile">Test plan</label><select id="profile"><option value="full">Full automated suite</option><option value="quick">Quick dashboard + frontend check</option><option value="selected">Choose one suite, file or test</option></select></div>
+        <button id="run" class="primary" type="button">Run tests <span aria-hidden="true">↗</span></button>
+        <button id="stop" class="secondary stop-button" type="button" disabled>Stop tests</button>
+      </div>
+      <section id="test-picker" class="test-picker" aria-labelledby="picker-title" hidden>
+        <h2 id="picker-title">Choose exactly what to check</h2>
+        <div class="picker-filters">
+          <div class="select-label"><label for="test-group">Category</label><select id="test-group"></select></div>
+          <div class="select-label"><label for="test-kind">Run level</label><select id="test-kind"><option value="suite">One suite / check</option><option value="file">One test file</option><option value="case">One test case</option></select></div>
+          <div class="select-label"><label for="test-search">Find a test</label><input id="test-search" type="search" placeholder="Search name or file…" autocomplete="off"></div>
+        </div>
+        <label class="picker-label" for="test-target">Available tests</label>
+        <select id="test-target" size="7" aria-describedby="selected-location catalog-note"></select>
+        <p id="selection-count" class="fine" role="status" aria-live="polite"></p>
+        <p id="selected-location" class="selected-location"></p>
+        <p id="catalog-note" class="fine"></p>
+      </section>
+      <p class="fine" id="plan-description">Includes backend, browser, research regression, dependency and a synthetic 10-user load check. Full runs can take several minutes; advisory scans need internet.</p>
+      <p class="fine" id="stop-description">Stop tests lets the current Python test finish its cleanup, cancels browser work through Playwright, and skips remaining work. Builds, scans and the load check finish their active command before stopping.</p>
+    </section>
+    <div id="connection" class="banner" role="alert" hidden></div>
+    <section class="overview" aria-label="Run overview">
+      <div><span class="label" id="result-label">Overall result</span><strong id="overall" role="status" aria-live="polite">Ready to run</strong></div>
+      <div><span class="label">Suites finished</span><strong id="count">0 / 0</strong></div>
+      <div><span class="label">Elapsed</span><strong id="elapsed">—</strong></div>
+      <div><span class="label">Available RAM</span><strong id="memory">—</strong></div>
+      <progress id="progress" max="1" value="0" aria-label="Test suites completed"></progress>
+    </section>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="suite-heading">
+        <div class="panel-header"><div><p class="eyebrow">THE CHECKLIST</p><h2 id="suite-heading">Test suites</h2></div><span class="pill">One at a time</span></div>
+        <div id="stages"><p class="empty">Choose a plan and press <strong>Run tests</strong>. The results will appear here.</p></div>
+      </section>
+      <section class="panel log-panel" aria-labelledby="log-heading">
+        <div class="panel-header"><div><p class="eyebrow">FOLLOW THE DETAILS</p><h2 id="log-heading">Live output</h2></div><a href="/api/report" class="report" download="dermasoul-test-report.json">Download report ↓</a></div>
+        <p class="log-note">Credential filtering is applied before output is shown or saved. Scrolling up pauses automatic scrolling.</p>
+        <pre id="logs" tabindex="0" aria-label="Test output">No tests have started.</pre>
+      </section>
+    </div>
+    <section class="scope" aria-labelledby="scope-heading"><p class="eyebrow">KNOW WHAT WAS CHECKED</p><h2 id="scope-heading">Clear limits. Honest results.</h2>
+      <p>Tests use isolated databases and synthetic records. Your normal frontend, backend, AI worker and deployed app are not stopped or reconfigured. A production build regenerates local <code>frontend/dist</code>.</p>
+      <ul id="exclusions"></ul>
+      <p class="fine">A green result means the selected automated checks passed. It does not establish medical accuracy, perfect security or unlimited capacity. Skipped, blocked and timed-out suites remain visible in the report.</p>
+    </section>
+    <footer><span>DermaSoul / Engineering workspace</span><span id="run-id">No run selected</span></footer>
+  </main>
+</body>
+</html>

@@ -46,6 +46,7 @@ def get_model_registry_snapshot() -> list[ModelInfo]:
     definitions = [
         ("disease_model", "efficientnet-b3", True),
         ("skin_type_model", "efficientnet-b1", True),
+        ("skin_input_model", "tinyclip-skin-input-v1", True),
         ("nlp_entity_model", Path(settings.NLP_ENTITY_MODEL).name or "disabled", bool(settings.NLP_ENTITY_MODEL)),
         ("embedding_model", Path(settings.RAG_EMBEDDING_MODEL).name or "disabled", bool(settings.RAG_EMBEDDING_MODEL)),
     ]

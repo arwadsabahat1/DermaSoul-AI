@@ -27,7 +27,7 @@ def validate_image_not_blurry(image: Image.Image, threshold: float = BLUR_THRESH
     if blur_score < threshold:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Image appears blurry. Blur score: {round(blur_score, 2)}. Please upload a clearer photo of the affected skin area."
+            detail="Can't detect a clear skin image because the photo appears blurry. Please retake a sharp, well-lit photo of the affected skin area."
         )
 
     return blur_score
@@ -99,26 +99,31 @@ def validate_visible_skin(image: Image.Image) -> dict:
     if combined_ratio < 0.03:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No visible skin area detected. Please upload a clear photo of the affected skin area."
+            detail="Can't detect a visible skin area. Please upload a clear, close photo of the affected skin area."
         )
 
     # Guard against UI screenshots/non-skin scenes that can spoof one color-space threshold.
     if combined_ratio < 0.05 and minimum_ratio < 0.02:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Uploaded image does not look like a close skin photo. Please upload a clear photo of the affected skin area only."
+            detail="Can't detect a suitable skin image. Please upload a clear, close photo of the affected skin area only."
         )
 
     # UI screenshots typically have many hard edges and low genuine skin coverage.
     if edge_density > 0.045 and combined_ratio < 0.08:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Image appears to be a screenshot or non-skin scene. Please upload a direct skin photo."
+            detail="Can't detect a suitable skin image. This appears to be a screenshot or non-skin scene. Please upload a direct skin photo."
         )
 
+    # Colour alone is not evidence of skin: laptops, wood and other objects can
+    # satisfy these ranges. Require semantic subject support before classification.
+    from app.services.image_suitability_service import validate_skin_subject
+    semantic_check = validate_skin_subject(image)
     return {
         "ycrcb_skin_ratio": round(ycrcb_ratio, 4),
         "hsv_skin_ratio": round(hsv_ratio, 4),
         "combined_skin_ratio": round(combined_ratio, 4),
         "edge_density": round(edge_density, 4),
+        **semantic_check,
     }

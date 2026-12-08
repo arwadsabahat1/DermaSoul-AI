@@ -23,8 +23,10 @@ def warm_models():
     torch.set_num_threads(settings.ANALYSIS_CPU_THREADS)
     from app.ml.disease_model import disease_model
     from app.ml.skin_type_model import skin_type_model
+    from app.services.image_suitability_service import load_skin_input_model
+    load_skin_input_model()
     disease_model.load_model(); skin_type_model.load_model()
-    if not all(model.ready for model in get_model_registry_snapshot() if model.name in {"disease_model", "skin_type_model"}):
+    if not all(model.ready for model in get_model_registry_snapshot() if model.name in {"disease_model", "skin_type_model", "skin_input_model"}):
         raise RuntimeError("Required analysis models are unavailable")
 
 

@@ -80,6 +80,7 @@ class Settings(BaseSettings):
 
     DIAGNOSIS_MODEL_PATH: str = str(APP_DIR / "ml" / "ml_models" / "diagnosis_model_optimized.pth")
     SKIN_TYPE_MODEL_PATH: str = str(APP_DIR / "ml" / "ml_models" / "skin_type_model.pth")
+    SKIN_INPUT_MODEL_PATH: str = str(APP_DIR / "ml" / "hf_models" / "skin-input-tinyclip")
 
     # AI stack runtime settings
     # Use a token-classification checkpoint by default to avoid random classifier head warnings.
@@ -217,7 +218,7 @@ def _configure_huggingface_env() -> None:
 
 def _resolve_backend_paths() -> None:
     """Make relative paths from .env (e.g. app/uploads) independent of the current working directory."""
-    for name in ("UPLOAD_DIR", "DIAGNOSIS_MODEL_PATH", "SKIN_TYPE_MODEL_PATH", "HF_CACHE_DIR"):
+    for name in ("UPLOAD_DIR", "DIAGNOSIS_MODEL_PATH", "SKIN_TYPE_MODEL_PATH", "SKIN_INPUT_MODEL_PATH", "HF_CACHE_DIR"):
         value = getattr(settings, name)
         if value and not Path(value).is_absolute():
             setattr(settings, name, str((BACKEND_ROOT / value).resolve()))

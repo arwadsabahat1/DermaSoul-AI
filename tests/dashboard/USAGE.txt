@@ -1,0 +1,75 @@
+DERMASOUL LOCAL TEST DASHBOARD
+
+Start from the project root in PowerShell:
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\start-test-dashboard.ps1
+
+Open:
+  http://127.0.0.1:8766
+
+Choose Full automated suite and press Run tests. The Quick plan checks only
+dashboard safeguards and lightweight frontend regressions.
+
+Choose "Choose one suite, file or test" to run a check separately. Filter by
+category, run level and name/file text, select a listed item, then press
+"Run selected check". Python unittest methods and named browser test cases can
+be selected individually. Frontend assertion scripts run as whole files.
+Browser selections include a production frontend build before their chosen
+file or case. The server validates selection IDs against the local catalog;
+the browser cannot provide a command or an arbitrary filesystem path.
+
+Full plan:
+  1. Dashboard security/execution regressions
+  2. Frontend logic regressions
+  3. Backend unittest discovery, including isolated PostgreSQL checks
+  4. TypeScript and production frontend build
+  5. All configured Playwright browser suites
+  6. B3 research regression tests (not model training)
+  7. B1 research regression tests (not model training)
+  8. Synthetic 10-user queue/web load smoke test
+  9. Python installed-dependency consistency and vulnerability audit
+ 10. npm high/critical advisory audit
+
+Prerequisites:
+  - The normal backend virtual environment and frontend dependencies.
+  - Running local PostgreSQL and a private backend/.env.migrations.local
+    containing an explicitly loopback migration-owner DATABASE_URL. It is read
+    privately. Test fixtures create disposable verification schemas.
+  - Existing Chrome or the Playwright-managed browser expected by your installed
+    Playwright version. Browser installation is never triggered automatically.
+  - pip-audit in the selected Python environment; network access for advisories.
+  - Research regression cases may require the private frozen manifests/run
+    artifacts from the corresponding experiments. They are not bundled into Git.
+
+Results:
+  - Current status, per-suite duration, test/skipped counts and filtered live logs.
+  - Download report exports the current run as JSON.
+  - Persistent reports/logs are under .tools/test-dashboard/runs/<run-id>/.
+  - Failed, blocked, timed-out, not-run and skipped checks never count as a
+    completely passing run. Full test-suite output is retained in the local log.
+  - Stop tests asks Python suites to stop after the current test and its cleanup.
+    Playwright receives graceful cancellation through the dashboard reporter.
+    Build commands, scans and the load check finish their current command;
+    remaining commands/suites do not start. The button is disabled when idle.
+    Stopped checks and tests not run are not presented as a passing full run.
+  - A timed-out suite stops only its owned process tree. Because cleanup cannot
+    be guaranteed after forced interruption, that result requires investigation.
+
+Boundaries:
+  - Loopback-only developer tool. Do not deploy it or add it to the public API.
+  - Fixed commands, no browser-supplied shell code or filesystem paths.
+  - Origin and random request-proof checks protect execution endpoints.
+  - Existing app services and deployed resources are not stopped/reconfigured.
+  - Local production build intentionally regenerates frontend/dist.
+  - Model training, clinical accuracy evaluation, old manual backend scripts,
+    the historical report harness and real external-provider/deployment checks
+    are excluded. They need separate inputs or may use configured services.
+  - The load smoke test uses a synthetic processor. It is not a real 100-model
+    concurrency benchmark and does not establish deployment capacity.
+  - No package, model, dataset or browser is installed/downloaded automatically.
+
+Command-line alternative:
+  .\backend\venv\Scripts\python.exe -B tests/dashboard/server.py --open
+
+To stop the dashboard in foreground mode, press Ctrl+C. If a suite is active,
+the server waits for its cleanup before exiting. Closing a browser tab does not
+cancel an active test run. Reopening the same dashboard shows its current state.

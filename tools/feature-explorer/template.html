@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="__CSP__">
+  <meta name="referrer" content="no-referrer">
+  <title>DermaSoul · Feature Explorer</title>
+  <style>__STYLE__</style>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to features</a>
+  <header class="hero">
+    <div class="topline"><span class="brand"><span class="brand-mark" aria-hidden="true">D</span> DermaSoul <span class="brand-divider">/</span> developer tools</span><span class="local-badge"><span aria-hidden="true">●</span> Local · read only</span></div>
+    <div class="hero-content"><div><p class="eyebrow">FROM FEATURE TO IMPLEMENTATION</p><h1>Your project.<br><span>Every connection, clear.</span></h1><p class="intro">Choose a module and a feature. See where it lives, how its pieces connect, and what to explain in your viva.</p></div><div class="stats" id="stats" aria-label="Catalog totals"></div></div>
+    <div class="toolbar"><div class="search-wrap"><span aria-hidden="true">⌕</span><label class="sr-only" for="search">Search features, files or functions</label><input id="search" type="search" placeholder="Search a feature, file or function…" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></div><div class="audience-label"><label for="audience">Primary audience</label><select id="audience"><option value="all">Everyone</option><option>Patient</option><option>Doctor</option><option>Admin</option><option>System</option></select></div><button class="quiet-button" id="reset" type="button">Reset filters</button></div>
+  </header>
+  <main id="workspace" class="workspace">
+    <aside class="modules-panel" aria-label="Module categories"><div class="section-label">01 / MODULES</div><nav id="modules" aria-label="Choose module"></nav></aside>
+    <section class="features-panel" aria-labelledby="module-title"><div class="section-label">02 / IMPLEMENTED FEATURES</div><h2 id="module-title">All modules</h2><p id="module-description" class="muted"></p><p id="result-count" class="result-count" role="status" aria-live="polite"></p><div id="features" class="feature-list"></div></section>
+    <section class="detail-panel" aria-labelledby="detail-title"><div class="section-label">03 / IMPLEMENTATION TRACE</div><div id="detail"></div></section>
+  </main>
+  <footer><p><strong>Source locations verified at build time.</strong> This is a curated code map, not a claim that every workflow or test currently passes. Module categories organize the current code; they are not report numbering.</p><p id="build-info"></p><p>After editing project files, run <code>.\start-feature-explorer.ps1</code> again to refresh line numbers and excerpts. No database, AWS connection, editor launch or AI worker is used.</p></footer>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  <noscript><p class="noscript">Enable JavaScript to browse the feature catalog. Everything runs locally in this single HTML file.</p></noscript>
+  <script id="catalog" type="application/json">__DATA__</script>
+  <script>__SCRIPT__</script>
+</body>
+</html>
