@@ -16,6 +16,7 @@ import { pickPersonalizedArticles } from "../lib/personalizedEducation";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Skeleton } from "../components/ui/Skeleton";
 import { StateBanner } from "../components/ui/StateBanner";
+import { RevealText } from "../components/ui/RevealText";
 
 export function EducationPage() {
   const { user } = useAuth();
@@ -124,7 +125,7 @@ export function EducationPage() {
             className="text-3xl font-semibold tracking-tight text-white md:text-4xl md:leading-tight"
             style={{ fontFamily: "var(--font-display)" }}
           >
-            Skin conditions library
+            <RevealText>Skin conditions library</RevealText>
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/88 md:text-lg">
             Explore dermatology education DermaSoul pairs with analysis—overviews, cautions, and practical guidance. Not a

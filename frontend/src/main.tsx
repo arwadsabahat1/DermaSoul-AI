@@ -4,6 +4,7 @@ import { MotionConfig } from "framer-motion";
 import "./index.css";
 import "./styles/design-system.css";
 import "./styles/materials.css";
+import "./styles/motion.css";
 import App from "./App";
 
 createRoot(document.getElementById("root")!).render(

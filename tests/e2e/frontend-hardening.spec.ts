@@ -991,6 +991,87 @@ test("admin pagination preserves drafts and never submits doctor approval", asyn
   expect(approvals).toBe(0);
 });
 
+test("decorative motion controls preserve the public journey", async ({ page }) => {
+  await mockApi(page, undefined, false);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const artwork = page.locator(".ds-hero-atmosphere");
+  await expect(artwork).toHaveAttribute("data-running", "true");
+  if (process.env.DERMASOUL_CAPTURE_DIR) {
+    await page.evaluate(() => document.fonts.ready);
+    await fs.mkdir(process.env.DERMASOUL_CAPTURE_DIR, { recursive: true });
+    await page.screenshot({ path: path.join(process.env.DERMASOUL_CAPTURE_DIR, "home-motion-desktop.png"), fullPage: false });
+  }
+  await page.getByRole("button", { name: "Pause artwork" }).click();
+  await expect(artwork).toHaveAttribute("data-running", "false");
+  await expect.poll(() => artwork.evaluate(element => element.getAnimations({ subtree: true }).filter(animation => animation.playState === "running").length)).toBe(0);
+  await page.getByRole("button", { name: "Play artwork" }).click();
+  await expect(artwork).toHaveAttribute("data-running", "true");
+  const explanation = page.locator(".ds-journey-details").first();
+  await explanation.locator("summary").click();
+  await expect(explanation).toHaveJSProperty("open", true);
+  await expect(explanation.locator("p")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(explanation).toHaveJSProperty("open", false);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(artwork).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Understand");
+  await page.getByRole("link", { name: "Start an assessment", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/register$/);
+});
+
+test("dashboard decorative totals stay exact after a live refresh", async ({ page }) => {
+  let counts = [12, 7, 3];
+  await mockApi(page, async (route, path) => {
+    if (path !== "/api/doctor-reviews/patient-dashboard") return;
+    await route.fulfill({ json: { unanswered_questions: counts[0], new_feedback: counts[1], active_review_count: counts[2], attention: [], active_reviews: [], next_appointment: null } });
+    return true;
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/app/dashboard");
+  const totals = page.locator(".ds-stat .ds-count-value");
+  const accessibleTotals = page.locator(".ds-stat strong .sr-only");
+  await expect(accessibleTotals).toHaveText(["12", "7", "3"]);
+  await expect(totals).toHaveText(["12", "7", "3"]);
+  counts = [13, 0, 4];
+  await page.getByRole("button", { name: "Refresh dashboard", exact: true }).click();
+  await expect(accessibleTotals).toHaveText(["13", "0", "4"]);
+  await expect(totals).toHaveText(["13", "0", "4"]);
+});
+
+test("analysis progress follows saved status and keeps image rejection recoverable", async ({ page }) => {
+  let status = "queued";
+  await mockApi(page, async (route, path) => {
+    if (!path.startsWith("/api/diagnosis/jobs")) return;
+    const job = { id: "motion-job", status, created_at: "2026-12-01T09:00:00Z", started_at: null, finished_at: null,
+      attempts: 1, consultation_id: null, worker_available: true,
+      error_message: status === "failed" ? "Can't detect a suitable skin image. Choose another photo." : null };
+    await route.fulfill({ json: path === "/api/diagnosis/jobs" ? { items: [job] } : job });
+    return true;
+  });
+  await page.goto("/app/analyze?job=motion-job");
+  await expect(page.getByRole("list", { name: "Analysis progress" })).toBeVisible();
+  await expect(page.locator(".ds-analysis-track [aria-current=step]")).toHaveText("Waiting in queue");
+  status = "processing";
+  await page.reload();
+  await expect(page.locator(".ds-analysis-track [aria-current=step]")).toHaveText("Analyzing");
+  status = "failed";
+  await page.reload();
+  await expect(page.locator(".ds-analysis-track [data-state=error]")).toHaveText("Could not complete");
+  await expect(page.locator(".ds-analysis-track [aria-current=step]")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("Can't detect a suitable skin image");
+  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  expect(accessibility.violations.map(item => ({ id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([]);
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.getByRole("button", { name: "Choose another photo", exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/analyze$/);
+  await expect(page.locator("input[type=file]").first()).toBeAttached();
+});
+
 test("compact and touch screens keep lightweight artwork and adapt safely to desktop", async ({ page, browser }) => {
   await mockApi(page, undefined, false);
   await page.emulateMedia({ reducedMotion: "no-preference" });

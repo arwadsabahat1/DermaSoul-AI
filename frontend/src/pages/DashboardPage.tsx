@@ -27,6 +27,8 @@ import { StateBanner } from "../components/ui/StateBanner";
 import { riskStyles } from "../lib/risk";
 import { AnalysisJobs } from "../components/AnalysisJobs";
 import { CareArtwork } from "../components/ui/CareArtwork";
+import { RevealText } from "../components/ui/RevealText";
+import { CountUp } from "../components/ui/CountUp";
 
 function attentionLink(item: AttentionItem) {
   return `/app/reviews/${item.review_id}${item.kind === "question" ? "?questions=unanswered#questions" : item.kind === "correction" ? "#corrections" : "#feedback"}`;
@@ -50,7 +52,7 @@ export function DashboardPage() {
       <header className="ds-dashboard-header">
         <div>
           <p className="ds-eyebrow">A little clarity. A little care.</p>
-          <h1 className="ds-display">My dashboard</h1>
+          <h1 className="ds-display"><RevealText>My dashboard</RevealText></h1>
           <p>
             Your next steps, doctor reviews, and appointments. All together.
           </p>
@@ -113,7 +115,7 @@ export function DashboardPage() {
               ["Open review requests", dashboard.active_review_count],
             ].map(([label, count]) => (
               <div className="ds-stat" key={label}>
-                <strong>{count}</strong>
+                <CountUp value={Number(count)} />
                 <span>{label}</span>
               </div>
             ))}

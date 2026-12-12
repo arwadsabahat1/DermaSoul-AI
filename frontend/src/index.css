@@ -75,10 +75,17 @@ button:disabled {
   --toast-bg: #245f54;
   --toast-color: #fcfcf7;
 }
+/* Hide page/workspace scrollbar tracks without disabling scrolling. */
+html,
+.ds-side-nav,
+.ds-app-mobile-menu,
 .scrollbar-none {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
+html::-webkit-scrollbar,
+.ds-side-nav::-webkit-scrollbar,
+.ds-app-mobile-menu::-webkit-scrollbar,
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }

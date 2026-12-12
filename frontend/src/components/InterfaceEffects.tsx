@@ -12,6 +12,7 @@ export function InterfaceEffects() {
     let dispose = () => {};
     const synchronize = () => {
       dispose();
+      document.documentElement.dataset.dsMotion = preference.matches || connection?.saveData ? "off" : "on";
       if (
         preference.matches ||
         connection?.saveData ||
@@ -22,7 +23,7 @@ export function InterfaceEffects() {
       const animations = new Set<Animation>();
       let active = true;
       const selector =
-        "[data-reveal], .ds-page-header, .ds-dashboard-header, .ds-dashboard-stats, .ds-card, .ds-empty-state";
+        "[data-reveal]:not(.ds-journey), .ds-page-header, .ds-dashboard-header, .ds-dashboard-stats, .ds-card, .ds-empty-state, .ds-timeline > li";
       const observer = new IntersectionObserver(
         (entries) => {
           if (!active || preference.matches) return;
@@ -38,8 +39,14 @@ export function InterfaceEffects() {
               )
             )
               continue;
+            (entry.target as HTMLElement).dataset.motionSeen = "true";
+            const pop = entry.target.matches(".ds-journey-step, .ds-empty-state");
             const animation = entry.target.animate(
-              [
+              pop ? [
+                { opacity: 0.8, transform: "translateY(10px) scale(0.985)" },
+                { opacity: 1, transform: "translateY(-1px) scale(1.003)", offset: 0.76 },
+                { opacity: 1, transform: "translateY(0) scale(1)" },
+              ] : [
                 { opacity: 0.72, transform: "translateY(12px)" },
                 { opacity: 1, transform: "translateY(0)" },
               ],
@@ -83,6 +90,23 @@ export function InterfaceEffects() {
             if (node.children.length) discover(node);
           }
       });
+      const focus = (event: FocusEvent) => {
+        if (!(event.target instanceof Node)) return;
+        for (const animation of animations) {
+          const target = (animation.effect as KeyframeEffect | null)?.target;
+          if (target?.contains(event.target)) animation.cancel();
+        }
+      };
+      const visibility = () => {
+        document.documentElement.dataset.dsPageHidden = String(document.hidden);
+        for (const animation of animations) {
+          if (document.hidden) animation.pause();
+          else animation.play();
+        }
+      };
+      document.addEventListener("focusin", focus);
+      document.addEventListener("visibilitychange", visibility);
+      visibility();
       mutations.observe(
         document.getElementById("main-content") ?? document.body,
         { childList: true, subtree: true },
@@ -91,6 +115,8 @@ export function InterfaceEffects() {
         active = false;
         observer.disconnect();
         mutations.disconnect();
+        document.removeEventListener("focusin", focus);
+        document.removeEventListener("visibilitychange", visibility);
         animations.forEach((animation) => animation.cancel());
         animations.clear();
       };

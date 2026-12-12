@@ -21,6 +21,8 @@ import { fetchArticles } from "../api/education";
 import { CANONICAL_CONDITIONS } from "../constants/conditionsCatalog";
 import type { EducationArticleSummary } from "../types/models";
 import { HeroSculpture } from "../components/HeroSculpture";
+import { HeroAtmosphere } from "../components/HeroAtmosphere";
+import { RevealText } from "../components/ui/RevealText";
 export function HomePage() {
   const { user } = useAuth();
   const reduced = useMotionPreference();
@@ -56,9 +58,9 @@ export function HomePage() {
         >
           <div className="ds-eyebrow">Skin insights, with human care</div>
           <h1 className="ds-display">
-            Understand
+            <RevealText>Understand</RevealText>
             <br />
-            your skin.<em>Own your next step.</em>
+            <RevealText delay={0.08}>your skin.</RevealText><em><RevealText delay={0.16}>Own your next step.</RevealText></em>
           </h1>
           <p>
             Start with a photo. Get AI-assisted insights. Bring a dermatologist
@@ -85,6 +87,7 @@ export function HomePage() {
           </div>
         </motion.div>
         <div className="ds-hero-art">
+          <HeroAtmosphere paused={paused} />
           <div className="ds-art-grid" aria-hidden="true" />
           <span className="ds-art-caption" aria-hidden="true">A little science. A lot of care.</span>
           <div className="ds-orbit" aria-hidden />
@@ -149,22 +152,36 @@ export function HomePage() {
             Icon: Camera,
             title: "Start with a photo",
             body: "Upload a clear image and tell us what you have noticed.",
+            detailLabel: "Photo checklist",
+            note: "Use a clear, close photo of the affected area. Images are checked before a condition assessment.",
           },
           {
             Icon: Layers3,
             title: "Understand the assessment",
             body: "Explore model suggestions, important limitations and helpful context.",
+            detailLabel: "Understanding results",
+            note: "AI suggestions can be wrong. A confidence score describes the model output, not a confirmed diagnosis.",
           },
           {
             Icon: Stethoscope,
             title: "Bring in a dermatologist",
             body: "Share your saved assessment and keep the conversation in one place.",
+            detailLabel: "Sharing & privacy",
+            note: "Sharing is optional. You choose an approved dermatologist and can manage access from your saved case.",
           },
-        ].map(({ Icon, title, body }) => (
+        ].map(({ Icon, title, body, detailLabel, note }, index) => (
           <div key={title} className="ds-journey-step" data-reveal>
+            <span className="ds-step-number" aria-hidden="true">0{index + 1}</span>
             <Icon aria-hidden />
             <h3>{title}</h3>
             <p>{body}</p>
+            <details className="ds-journey-details">
+              <summary>
+                <span className="ds-detail-label">{detailLabel}</span>
+                <span className="ds-detail-toggle" aria-hidden="true">+</span>
+              </summary>
+              <p>{note}</p>
+            </details>
           </div>
         ))}
       </section>

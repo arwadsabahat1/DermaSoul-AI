@@ -204,6 +204,8 @@ export function HeroSculpture({ paused }: { paused: boolean }) {
             group.rotation.y += (targetX - group.rotation.y) * 0.045;
             group.rotation.x += (targetY - group.rotation.x) * 0.045;
             group.position.y = Math.sin(time * 0.0006) * 0.055;
+            main.scale.set(1 + Math.sin(time * 0.00045) * 0.018, 1 + Math.cos(time * 0.0004) * 0.022, 1);
+            main.rotation.z = -0.5 + Math.sin(time * 0.00035) * 0.03;
             inner.rotation.z = time * 0.00006;
             render();
           }

@@ -77,7 +77,13 @@ export function SiteHeader({ mode }: { mode: "public" | "app" }) {
                 item.label === "Skin analysis" && !user ? false : "page"
               }
             >
-              {item.label}
+              {({ isActive }) => <>
+                {isActive && !(item.label === "Skin analysis" && !user) ? <motion.span
+                  aria-hidden="true" className="ds-public-active" layoutId="public-active-nav"
+                  transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 38 }}
+                /> : null}
+                <span className="ds-public-nav-label">{item.label}</span>
+              </>}
             </NavLink>
           ))}
         </nav>

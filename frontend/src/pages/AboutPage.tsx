@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
+import { RevealText } from "../components/ui/RevealText";
 import {
   ArrowRight,
   Activity,
@@ -65,7 +66,7 @@ export function AboutPage() {
             className="mt-4 text-4xl font-semibold tracking-tight md:text-[2.75rem]"
             style={{ fontFamily: "var(--font-display)" }}
           >
-            Skin analysis support, with limits made clear.
+            <RevealText>Skin analysis support, with limits made clear.</RevealText>
           </h1>
           <p className="mx-auto mt-5 max-w-3xl text-base leading-relaxed text-white/88 md:text-lg">
             DermaSoul combines skin-image models, symptom context, and curated educational information to help people

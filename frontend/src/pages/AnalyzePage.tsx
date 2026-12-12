@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { AnalysisSteps } from "../components/ui/AnalysisSteps";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -503,6 +504,7 @@ export function AnalyzePage() {
 
       {job ? <GlassCard>
         <h2 className="text-xl font-semibold">Analysis: {analysisStatusLabel(job.status)}</h2>
+          <AnalysisSteps status={job.status} />
         {isQueued ? <p className="mt-2 text-sm text-forest-900/80">{job.status === "processing" ? "Your photo and symptoms are being reviewed." : job.worker_available ? "Your request is saved and waiting its turn." : "Your request is saved. Processing will begin when the analysis service is available."} You can leave this page and return from your dashboard.</p> : null}
         {job.error_message ? <StateBanner tone={job.status === "failed" ? "error" : "info"}>{job.error_message}</StateBanner> : null}
         {job.consultation_id ? <Link className="mt-3 inline-block font-semibold text-teal-deep underline" to={`/app/consultations/${job.consultation_id}`}>Open saved assessment</Link> : null}

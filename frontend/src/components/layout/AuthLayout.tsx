@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { useMotionPreference } from "../../hooks/useMotionPreference";
 import { Camera, LockKeyhole, MessageCircle, Sparkles } from "lucide-react";
 import { CareArtwork } from "../ui/CareArtwork";
+import { RevealText } from "../ui/RevealText";
 
 /** Presentation only; the calling page owns all account state and actions. */
 export function AuthLayout({
@@ -60,7 +61,7 @@ export function AuthLayout({
         animate={{ y: 0 }}
       >
         <p className="ds-eyebrow">{eyebrow}</p>
-        <h1 className="ds-display">{title}</h1>
+        <h1 className="ds-display"><RevealText>{title}</RevealText></h1>
         {description && <p className="ds-auth-description">{description}</p>}
         <div className="ds-auth-content">{children}</div>
       </motion.div>

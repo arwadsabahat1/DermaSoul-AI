@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { RevealText } from "./RevealText";
 type PageHeaderProps = {
   eyebrow?: string;
   title: string;
@@ -19,7 +20,7 @@ export function PageHeader({
     >
       <div className="min-w-0">
         {eyebrow ? <p className="ds-eyebrow">{eyebrow}</p> : null}
-        <h1 className="mt-3">{title}</h1>
+        <h1 className="mt-3"><RevealText>{title}</RevealText></h1>
         {description ? (
           <p className="ds-muted mt-4 max-w-3xl text-base">{description}</p>
         ) : null}
