@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
+from sqlalchemy.orm import load_only
+from sqlalchemy import func
 import logging
 from pathlib import Path
 
@@ -16,6 +18,8 @@ from app.schemas.consultation_schema import (
 )
 from app.services.image_storage_service import delete_uploaded_image, get_image_thumbnail
 from app.services.pdf_report_service import PDFReportGenerator, generate_pdf_filename
+from app.schemas.assistant_context_schema import AssistantAssessmentContext
+from app.services.assistant_read_service import AssistantRecordId, MAX_ASSISTANT_OFFSET, get_assistant_reader
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +28,36 @@ router = APIRouter(
     prefix="/api/consultations",
     tags=["Consultations"]
 )
+
+
+@router.get('/assistant-selection')
+def list_assistant_assessments(
+    offset: int = Query(default=0, ge=0, le=MAX_ASSISTANT_OFFSET),
+    current_user: User = Depends(get_assistant_reader),
+    db: Session = Depends(get_db),
+):
+    base = db.query(Consultation).filter(Consultation.user_id == current_user.id)
+    rows = base.with_entities(Consultation.id, Consultation.created_at).order_by(
+        Consultation.created_at.desc(), Consultation.id.desc(),
+    ).offset(offset).limit(10).all()
+    return {'items': [{'id': row.id, 'created_at': row.created_at} for row in rows], 'total': base.with_entities(func.count(Consultation.id)).scalar()}
+
+
+@router.get('/{consultation_id}/assistant-context', response_model=AssistantAssessmentContext)
+def get_assistant_assessment_context(
+    consultation_id: AssistantRecordId,
+    current_user: User = Depends(get_assistant_reader),
+    db: Session = Depends(get_db),
+):
+    # The existing active-session dependency applies. Admin/doctor roles grant no
+    # exception to ownership. This read never marks feedback read or sends mail.
+    fields = tuple(AssistantAssessmentContext.model_fields)
+    row = db.query(Consultation).options(load_only(*(getattr(Consultation, field) for field in fields))).filter(
+        Consultation.id == consultation_id, Consultation.user_id == current_user.id,
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail='Assessment unavailable.')
+    return AssistantAssessmentContext(**{field: getattr(row, field) for field in fields})
 
 
 @router.get("", response_model=ConsultationPaginatedListResponse)

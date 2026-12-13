@@ -130,7 +130,8 @@ class TestRunner:
                 location = Path(selected['path']).name
                 if selected['kind'] == 'case':
                     location += ':'+str(selected['line'])
-                command = [*base.commands[0], location]
+                browser_command = base.commands[1] if Path(selected['path']).name == 'assistant-shell.spec.ts' else base.commands[0]
+                command = [*browser_command, location]
                 build = next(stage for stage in full if stage.id == 'build')
                 return [build, Stage('browser', selected['name'], selected['path'], [command], base.cwd)]
             raise ValueError('Unsupported test selection')
@@ -140,7 +141,7 @@ class TestRunner:
         unit = lambda group: [sys.executable, '-B', str(helper), group, '--run-dir', str(directory)]
         stages = [
             Stage('dashboard', 'Dashboard security checks', 'Local access, CSRF proof, fixed commands and concurrent-run safeguards.', [unit('dashboard')], self.root),
-            Stage('frontend', 'Frontend logic', 'Google identity loading and education regressions.', [[node, '--test', 'tests/frontend/test_google_identity.mjs', 'tests/frontend/test_p2.mjs']], self.root),
+            Stage('frontend', 'Frontend logic', 'Google identity, education and assistant knowledge/context regressions.', [[node, '--test', 'tests/frontend/test_google_identity.mjs', 'tests/frontend/test_p2.mjs', 'tests/frontend/test_assistant_conversation.mjs', 'tests/frontend/test_assistant_knowledge.mjs']], self.root),
         ]
         if profile == 'quick':
             return stages
@@ -150,8 +151,11 @@ class TestRunner:
                 [node, str(frontend/'node_modules/typescript/bin/tsc')],
                 [node, str(frontend/'node_modules/vite/bin/vite.js'), 'build'],
             ], frontend),
-            Stage('browser', 'Browser workflows', 'All Playwright suites using their isolated backend and production preview.', [
+            Stage('browser', 'Browser workflows', 'App suites use the isolated backend and production preview; assistant UI suites use synthetic APIs.', [
                 [node, str(frontend/'node_modules/@playwright/test/cli.js'), 'test',
+                 '--reporter=list,'+str(self.root/'tests/dashboard/stop-reporter.cjs')],
+                [node, str(frontend/'node_modules/@playwright/test/cli.js'), 'test',
+                 '--config', 'playwright.assistant.config.ts',
                  '--reporter=list,'+str(self.root/'tests/dashboard/stop-reporter.cjs')],
             ], frontend),
             Stage('b3', 'B3 research checks', 'Dataset grouping, training-policy and saved-evidence checks. No training or model activation.', [unit('b3')], self.root),

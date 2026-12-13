@@ -66,7 +66,9 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Frontend regressions
-        run: node --test tests/frontend/test_google_identity.mjs tests/frontend/test_p2.mjs
+        run: |
+          node tools/build-assistant-knowledge.mjs --check
+          node --test tests/frontend/test_google_identity.mjs tests/frontend/test_p2.mjs tests/frontend/test_assistant_conversation.mjs tests/frontend/test_assistant_knowledge.mjs
       - name: Production build
         working-directory: frontend
         run: npm run build
@@ -78,6 +80,11 @@ jobs:
         env:
           DERMASOUL_TEST_PREVIEW: '1'
         run: npm run test:e2e
+      - name: Assistant popup browser checks
+        # Assistant tests use a separate dev preview with synthetic API data.
+        # The ordinary production build above keeps its default-off feature flag.
+        working-directory: frontend
+        run: npm run test:assistant-ui
       - name: PostgreSQL queue load smoke test
         working-directory: backend
         run: python -B ../tests/load/run_load_test.py --users 10 --cases-per-user 5 --analyses-per-stage 2 --enforce-latency-targets --output ../tests/load/results/ci.json

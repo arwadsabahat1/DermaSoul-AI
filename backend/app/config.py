@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     ANALYSIS_IP_REQUESTS_PER_HOUR: int = Field(default=30, ge=1)
     ANALYSIS_USER_REQUESTS_PER_WINDOW: int = Field(default=6, ge=1)
     ANALYSIS_WINDOW_SECONDS: int = Field(default=600, ge=1)
+    ASSISTANT_READ_REQUESTS_PER_WINDOW: int = Field(default=60, ge=1, le=600)
+    ASSISTANT_READ_WINDOW_SECONDS: int = Field(default=60, ge=1, le=3600)
     ANALYSIS_MAX_CONCURRENT: int = Field(default=1, ge=1, le=8)
     ANALYSIS_CPU_THREADS: int = Field(default=2, ge=1, le=16)
     ANALYSIS_MAX_PENDING: int = Field(default=20, ge=1, le=200)

@@ -10,6 +10,8 @@ const python =
     : "python");
 export default defineConfig({
   testDir: "../tests/e2e",
+  // The optional assistant has its own UI-only config and explicit flag.
+  testIgnore: "assistant-shell.spec.ts",
   workers: 1,
   fullyParallel: false,
   timeout: 90_000,

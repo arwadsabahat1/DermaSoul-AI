@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:assistant-ui": "playwright test --config playwright.assistant.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.11.0",

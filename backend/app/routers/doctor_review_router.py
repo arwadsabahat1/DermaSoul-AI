@@ -15,12 +15,26 @@ from app.services import doctor_review_service as service
 from app.services.request_limit_service import get_rate_limiter
 from app.services.review_notification_service import MESSAGES, deliver_review_notification
 from app.services.review_events import audit, target_path
+from app.schemas.assistant_case_schema import AssistantCaseContext, AssistantCaseSelection
+from app.services import assistant_case_service
+from app.services.assistant_read_service import AssistantRecordId, MAX_ASSISTANT_OFFSET, get_assistant_reader
 
 def private_response(response: Response):
     response.headers["Cache-Control"] = "private, no-store"
 
 
 router = APIRouter(prefix="/api/doctor-reviews", tags=["Doctor reviews"], dependencies=[Depends(private_response)])
+
+
+@router.get('/assistant-selection', response_model=AssistantCaseSelection)
+def assistant_selection(scope: Literal['sent', 'received'] = 'sent', offset: int = Query(0, ge=0, le=MAX_ASSISTANT_OFFSET),
+                        user: User = Depends(get_assistant_reader), db: Session = Depends(get_db)):
+    return assistant_case_service.selection(db, user, scope, offset)
+
+
+@router.get('/cases/{case_id}/assistant-context', response_model=AssistantCaseContext)
+def assistant_context(case_id: AssistantRecordId, user: User = Depends(get_assistant_reader), db: Session = Depends(get_db)):
+    return assistant_case_service.context(db, user, case_id)
 
 
 @router.get("/workspace")

@@ -29,6 +29,7 @@ import { Brand } from "../ui/Brand";
 import { reviewWorkspace } from "../../api/doctorReviews";
 import { useLiveResource } from "../../hooks/useLiveResource";
 import { useMotionPreference } from "../../hooks/useMotionPreference";
+import { AssistantLauncher } from "../assistant/AssistantLauncher";
 
 type AppNavItem = {
   to: string;
@@ -291,6 +292,7 @@ export function AppShell() {
           </NavLink>
         ))}
       </nav>
+      <AssistantLauncher isDoctor={Boolean(workspace?.doctor)} />
     </div>
   );
 }
