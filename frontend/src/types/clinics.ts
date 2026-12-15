@@ -1,0 +1,32 @@
+export type Clinic = {
+  id: string;
+  name: string;
+  city: "Islamabad" | "Rawalpindi";
+  category: "Dermatology" | "Aesthetics";
+  services: string;
+  description: string;
+  address: string;
+  phone: string | null;
+  phoneKind: "clinic" | "booking-platform" | "unconfirmed";
+  email: string | null;
+  website: string | null;
+  hours: { days: string | null; opens: string | null; closes: string | null; note: string };
+  rating: {
+    value: number | null;
+    count: number | null;
+    countLabel: string | null;
+    provider: string;
+    source: string;
+    countSource?: string;
+    kind: "clinic-claim" | "directory";
+    recordedAt: string | null;
+    notes: string;
+  } | null;
+  reviews: { excerpt: string; author: string; date: string | null; source: string; label: string; kind?: "summary" | "excerpt"; rating?: number | null }[];
+  photos: { url: string; alt: string; source: string; credit: string; kind?: "photo" | "portrait" | "logo" }[];
+  placeId: string | null;
+  mapEmbed: string | null;
+  sources: string[];
+  checkedAt: string;
+  notes: string;
+};

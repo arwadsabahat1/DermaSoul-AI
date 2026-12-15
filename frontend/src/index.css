@@ -75,19 +75,38 @@ button:disabled {
   --toast-bg: #245f54;
   --toast-color: #fcfcf7;
 }
-/* Hide page/workspace scrollbar tracks without disabling scrolling. */
-html,
-.ds-side-nav,
-.ds-app-mobile-menu,
-.scrollbar-none {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+/* Native themed scrolling for documents, dialogs and nested panels. */
+:root {
+  --ds-scrollbar-track: #edf2e8;
+  --ds-scrollbar-thumb: #63876b;
+  --ds-scrollbar-hover: #416b4e;
 }
-html::-webkit-scrollbar,
-.ds-side-nav::-webkit-scrollbar,
-.ds-app-mobile-menu::-webkit-scrollbar,
-.scrollbar-none::-webkit-scrollbar {
-  display: none;
+html { scrollbar-gutter: stable; }
+* { scrollbar-width: thin; scrollbar-color: var(--ds-scrollbar-thumb) var(--ds-scrollbar-track); }
+/* Keep the workspace menu scrollable without a second visible scrollbar. */
+.ds-side-nav { scrollbar-width: none; }
+.ds-side-nav::-webkit-scrollbar { display: none; width: 0; height: 0; }
+html:has(.ds-app) { --ds-workspace-header-height: 82px; --ds-workspace-header-fill: #f9fcf3; }
+@media (max-width: 767px) { html:has(.ds-app) { --ds-workspace-header-height: 74px; } }
+@supports selector(::-webkit-scrollbar) {
+  /* Let Chromium/Safari use the rounded native track rather than flat standard colours. */
+  * { scrollbar-width: auto; scrollbar-color: auto; }
+  *::-webkit-scrollbar { width: 12px; height: 12px; }
+  *::-webkit-scrollbar-track { background: var(--ds-scrollbar-track); border-radius: 20px; }
+  *::-webkit-scrollbar-thumb { min-height: 36px; min-width: 36px; border: 2px solid var(--ds-scrollbar-track); border-radius: 20px; background: linear-gradient(180deg,#7a9a7c,var(--ds-scrollbar-thumb)); box-shadow: inset 0 1px 1px #ffffff66; }
+  *::-webkit-scrollbar-thumb:hover { background: var(--ds-scrollbar-hover); }
+  *::-webkit-scrollbar-thumb:active { background: #2e563d; }
+  *::-webkit-scrollbar-corner { background: var(--ds-scrollbar-track); }
+  *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  /* Continue the header's cream colour across the gutter; the page track
+     starts below it. Preserve document scrolling and route restoration. */
+  :is(html, body):has(.ds-app)::-webkit-scrollbar { background: var(--ds-workspace-header-fill); }
+  :is(html, body):has(.ds-app)::-webkit-scrollbar-track { margin-top: var(--ds-workspace-header-height); }
+}
+@media (forced-colors: active) {
+  * { scrollbar-color: auto; }
+  *::-webkit-scrollbar-thumb { background: ButtonText; border-color: Canvas; box-shadow: none; }
+  *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: Canvas; }
 }
 @media (prefers-reduced-motion: reduce) {
   html {

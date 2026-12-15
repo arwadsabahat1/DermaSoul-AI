@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { AnalysisSteps } from "../components/ui/AnalysisSteps";
+import { AnalysisJourney } from "../components/ui/AnalysisJourney";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -274,33 +275,7 @@ export function AnalyzePage() {
         description="Upload a clear image, add symptom context, and review an educational AI-assisted overview with transparent confidence bands."
         className="mb-5"
       />
-      <section className="ds-analysis-intro relative overflow-hidden rounded-2xl border border-white/10 text-white shadow-card">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-white/10 blur-3xl"
-        />
-        <p className="text-[11px] font-bold uppercase tracking-[0.35em] text-white/70">AI analysis / DermaSoul</p>
-        <p className="mt-3 max-w-2xl text-base leading-relaxed text-white/88">
-          Upload or capture a clear skin image, describe your symptoms, and get a structured AI-assisted overview—always
-          with educational framing, not a formal diagnosis.
-        </p>
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          {[
-            { icon: ImageIcon, t: "Image-based analysis", d: "Upload or capture the affected area." },
-            { icon: ClipboardList, t: "Symptom context", d: "Duration, itch, pain, spread, or triggers." },
-            { icon: Shield, t: "Safe guidance", d: "Transparent confidence with medical disclaimers." },
-          ].map(({ icon: Icon, t, d }) => (
-            <div
-              key={t}
-              className="rounded-xl border border-white/20 bg-white/10 px-4 py-4 backdrop-blur-md transition hover:bg-white/15"
-            >
-              <Icon className="h-5 w-5 text-white/95" strokeWidth={1.75} />
-              <p className="mt-3 text-sm font-bold">{t}</p>
-              <p className="mt-1 text-xs leading-relaxed text-white/78">{d}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <AnalysisJourney />
 
       <AnimatePresence>
         {result && (
@@ -540,6 +515,7 @@ export function AnalyzePage() {
                   <h2 className="text-lg font-bold">Skin image</h2>
                 </div>
                 <p id="image-help" className="mt-1 text-sm text-slate-text/80">Upload or capture a clear JPG or PNG image of the affected area.</p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-text/80">Submitted photos and results are saved to your history. <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">How your data is handled<span className="sr-only"> (opens in a new tab)</span></Link>.</p>
               </div>
             </div>
             <input
@@ -743,7 +719,7 @@ export function AnalyzePage() {
           <p className="text-sm font-bold text-teal-deep">Melanin-aware context (optional)</p>
           <p className="mt-1 text-xs text-slate-text/80">Helps tailor language—not a substitute for examination.</p>
           <div className="mt-5 grid items-stretch gap-5 lg:grid-cols-3">
-            <label className="flex flex-col text-sm font-medium">
+            <label htmlFor="analysis-skin-tone" className="flex flex-col text-sm font-medium">
               <span className="inline-flex items-center gap-2">
                 Skin tone (descriptive)
                 <HelpTooltip
@@ -754,7 +730,7 @@ export function AnalyzePage() {
               <p className="mt-1 min-h-10 text-xs font-normal leading-5 text-slate-text/80">
                 Optional. Helps tailor wording for different tones.
               </p>
-              <select value={skinTone} onChange={(e) => setSkinTone(e.target.value)} className={fieldClass}>
+              <select id="analysis-skin-tone" value={skinTone} onChange={(e) => setSkinTone(e.target.value)} className={fieldClass}>
                 {skinToneOptions.map((o) => (
                   <option key={o || "none"} value={o}>
                     {o || "Prefer not to say"}
@@ -762,7 +738,7 @@ export function AnalyzePage() {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col text-sm font-medium">
+            <label htmlFor="analysis-fitzpatrick" className="flex flex-col text-sm font-medium">
               <span className="inline-flex items-center gap-2">
                 Fitzpatrick type
                 <HelpTooltip
@@ -774,6 +750,7 @@ export function AnalyzePage() {
                 Optional. Useful for clinical context in skin evaluation.
               </p>
               <select
+                id="analysis-fitzpatrick"
                 value={fitzpatrick}
                 onChange={(e) => setFitzpatrick(e.target.value)}
                 className={fieldClass}
@@ -785,7 +762,7 @@ export function AnalyzePage() {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col text-sm font-medium">
+            <label htmlFor="analysis-region" className="flex flex-col text-sm font-medium">
               <span className="inline-flex items-center gap-2">
                 Region / ancestry context
                 <HelpTooltip
@@ -796,7 +773,7 @@ export function AnalyzePage() {
               <p className="mt-1 min-h-10 text-xs font-normal leading-5 text-slate-text/80">
                 Optional. Pick what best matches your background.
               </p>
-              <select value={region} onChange={(e) => setRegion(e.target.value)} className={fieldClass}>
+              <select id="analysis-region" value={region} onChange={(e) => setRegion(e.target.value)} className={fieldClass}>
                 {ancestryRegionOptions.map((o) => (
                   <option key={o || "none"} value={o}>
                     {o || "Prefer not to say"}

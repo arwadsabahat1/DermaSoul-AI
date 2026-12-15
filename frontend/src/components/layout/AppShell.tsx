@@ -17,6 +17,7 @@ import {
   Home,
   LogOut,
   MailCheck,
+  MapPin,
   Menu,
   Shield,
   Sparkles,
@@ -25,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
+import { WorkspaceFooter } from "./SiteFooter";
 import { Brand } from "../ui/Brand";
 import { reviewWorkspace } from "../../api/doctorReviews";
 import { useLiveResource } from "../../hooks/useLiveResource";
@@ -81,6 +83,7 @@ export function AppShell() {
     { to: "/app/reviews", label: "My reviews", icon: Stethoscope },
     { to: "/app/appointments", label: "Appointments", icon: CalendarDays },
     { to: "/app/doctors", label: "Dermatologists", icon: Stethoscope },
+    { to: "/app/clinics", label: "Find a clinic", icon: MapPin },
     {
       to: "/app/notifications",
       label: "Notifications",
@@ -264,6 +267,7 @@ export function AppShell() {
           )}
           <Outlet key={user?.id} />
         </main>
+        <WorkspaceFooter />
       </div>
       <nav className="ds-bottom-nav" aria-label="Quick navigation">
         {mobileItems.map((item, index) => (

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 400" fill="none">
+<!-- Decorative silhouette; Natural Earth v5.1.2, 1:110m admin-0 geometry, public domain.
+Source: https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_admin_0_countries.geojson
+Terms: https://www.naturalearthdata.com/about/terms-of-use/
+Source SHA-256: 6866c877d39cba9c357620878839b336d569f8c662d3cfab4cb1dbe2d39c977f -->
+<path d="M348.0,83.8L328.9,103.0L306.8,106.4L276.7,100.8L267.0,110.7L274.1,130.7L280.9,146.2L296.9,157.5L280.0,170.7L280.3,187.0L261.1,210.0L248.7,233.2L228.0,257.2L205.0,255.4L183.1,279.4L196.1,289.7L198.4,307.3L209.5,318.9L213.4,338.5L169.8,338.5L156.6,353.7L142.1,347.9L136.2,331.5L120.9,314.1L84.4,318.4L52.2,318.8L24.3,322.0L31.8,295.4L60.4,283.6L58.7,273.1L49.3,269.4L48.7,249.2L29.8,239.2L21.8,225.4L12.0,213.3L45.2,225.0L65.0,221.6L76.8,224.5L80.9,219.5L94.6,221.5L120.4,212.0L121.1,192.5L132.1,179.6L146.9,179.6L149.0,173.2L164.2,170.2L171.5,172.4L179.2,165.9L178.2,152.2L186.6,138.4L199.2,132.6L191.4,117.5L210.2,118.2L215.7,110.0L214.8,101.2L224.7,91.6L222.4,80.2L217.8,70.5L229.3,60.5L250.6,55.7L273.3,53.1L283.4,48.9L294.9,46.3L309.6,57.0L315.4,74.5L348.0,83.8Z" fill="#81a77d" fill-opacity=".15" stroke="#6b956f" stroke-width="1.5" stroke-linejoin="round" fill-rule="evenodd"/>
+</svg>

@@ -84,8 +84,17 @@ const ProductsPage = lazy(() =>
     default: module.ProductsPage,
   })),
 );
+const ClinicsPage = lazy(() =>
+  import("./pages/ClinicsPage").then((module) => ({ default: module.ClinicsPage })),
+);
 const AboutPage = lazy(() =>
   import("./pages/AboutPage").then((module) => ({ default: module.AboutPage })),
+);
+const PrivacyPage = lazy(() =>
+  import("./pages/PrivacyPage").then((module) => ({ default: module.PrivacyPage })),
+);
+const TermsPage = lazy(() =>
+  import("./pages/TermsPage").then((module) => ({ default: module.TermsPage })),
 );
 const AdminDashboardPage = lazy(() =>
   import("./pages/AdminDashboardPage").then((module) => ({
@@ -208,6 +217,9 @@ const router = createBrowserRouter(
       <Route element={<PublicLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/clinics" element={<ClinicsPage />} />
         <Route path="/conditions" element={<EducationPage />} />
         <Route path="/conditions/:slug" element={<EducationDetailPage />} />
         <Route path="/login" element={<LoginPage />} />
@@ -238,6 +250,7 @@ const router = createBrowserRouter(
         <Route path="profile" element={<ProfilePage />} />
         <Route path="products" element={<ProductsPage />} />
         <Route path="doctors" element={<DoctorsPage />} />
+        <Route path="clinics" element={<ClinicsPage />} />
         <Route path="reviews" element={<DoctorReviewsPage />} />
         <Route path="reviews/:id" element={<DoctorReviewDetailPage />} />
         <Route path="notifications" element={<ReviewNotificationsPage />} />

@@ -45,6 +45,11 @@ export function RegisterPage() {
 
   return (
     <AuthLayout eyebrow="Create an account" title="Join DermaSoul" description="Make space for a better understanding of your skin.">
+        <p className="mb-5 text-sm leading-relaxed text-forest-900/80">
+          Creating an account with email or Google means you agree to our{" "}
+          <Link to="/terms" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">Terms & conditions<span className="sr-only"> (opens in a new tab)</span></Link>.
+          {" "}Read our <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">Privacy policy<span className="sr-only"> (opens in a new tab)</span></Link> to understand how we handle your information.
+        </p>
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
           <label className="block text-sm font-medium text-forest-900/80">
             Email

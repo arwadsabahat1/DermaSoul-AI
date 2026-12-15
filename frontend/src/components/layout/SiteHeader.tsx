@@ -45,6 +45,7 @@ export function SiteHeader({ mode }: { mode: "public" | "app" }) {
       state: user ? undefined : { from: "/app/analyze" },
     },
     { to: "/conditions", label: "Skin library" },
+    { to: "/clinics", label: "Find a clinic" },
     { to: "/about", label: "About" },
     ...(mode === "app"
       ? [

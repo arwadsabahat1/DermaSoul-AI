@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { Bookmark, Filter, Search } from "lucide-react";
 import { fetchArticles } from "../api/education";
@@ -7,16 +7,16 @@ import { fetchConsultations } from "../api/consultations";
 import { fetchProfile } from "../api/profile";
 import type { EducationArticleSummary } from "../types/models";
 import { getApiErrorMessage } from "../lib/errors";
-import { ConditionCoverImage } from "../components/ui/ConditionCoverImage";
+import { ConditionLibraryCard } from "../components/ui/ConditionLibraryCard";
 import { GlassCard } from "../components/ui/GlassCard";
-import { conditionSlugForArticle, mergeEducationLibrary } from "../constants/conditionsCatalog";
-import { getConditionKnowledgeBySlug } from "../constants/conditionKnowledgeData";
+import { mergeEducationLibrary } from "../constants/conditionsCatalog";
 import { useAuth } from "../contexts/AuthContext";
 import { pickPersonalizedArticles } from "../lib/personalizedEducation";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Skeleton } from "../components/ui/Skeleton";
 import { StateBanner } from "../components/ui/StateBanner";
 import { RevealText } from "../components/ui/RevealText";
+import "../styles/education.css";
 
 export function EducationPage() {
   const { user } = useAuth();
@@ -186,23 +186,8 @@ export function EducationPage() {
             )}
             <p className="mt-2 text-xs text-slate-text/80">Recommendations are educational prompts, not confirmed diagnoses.</p>
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {personalizedPick.articles.map((a) => (
-                <Link
-                  key={a.slug}
-                  to={`/conditions/${a.slug}`}
-                  className="group flex gap-4 overflow-hidden rounded-2xl border border-card-border bg-card p-4 shadow-sm transition hover:border-teal/35 hover:shadow-md"
-                >
-                  <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-page">
-                    <ConditionCoverImage slug={conditionSlugForArticle(a)} alt="" className="h-full w-full object-cover" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-teal">{a.category}</p>
-                    <p className="mt-1 line-clamp-2 font-semibold text-teal-deep group-hover:text-teal">{a.title}</p>
-                    {a.summary ? (
-                      <p className="mt-2 line-clamp-2 text-xs text-slate-text/80">{a.summary}</p>
-                    ) : null}
-                  </div>
-                </Link>
+              {personalizedPick.articles.map((article, index) => (
+                <ConditionLibraryCard key={article.slug} article={article} index={index} recommended />
               ))}
             </div>
           </section>
@@ -221,78 +206,9 @@ export function EducationPage() {
                 </GlassCard>
               ))
             : null}
-          {sortedItems.map((a) => {
-            const isPlaceholder = a.id.startsWith("catalog-");
-            const conditionSlug = conditionSlugForArticle(a);
-            const knowledge = getConditionKnowledgeBySlug(conditionSlug);
-            const previewSigns = knowledge?.common_signs.slice(0, 3) ?? [];
-            const topRedFlag = knowledge?.red_flags[0] ?? null;
-            const overview = a.summary ?? knowledge?.brief_overview ?? null;
-            return (
-              <article
-                key={a.slug}
-                className="ds-library-card group flex h-full flex-col overflow-hidden rounded-2xl border border-card-border bg-card shadow-card transition hover:-translate-y-1 hover:shadow-lg"
-                data-reveal
-              >
-                <Link to={`/conditions/${a.slug}`} className="flex h-full flex-col">
-                  <div className="relative h-44 overflow-hidden bg-page">
-                    <ConditionCoverImage
-                      slug={conditionSlug}
-                      alt=""
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-teal-deep/85 via-teal-deep/15 to-transparent" />
-                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgb(255_255_255/0.14),transparent_50%)]" />
-                    <div className="absolute bottom-3 left-3 flex flex-wrap gap-2">
-                      {isPlaceholder ? (
-                        <span className="rounded-lg bg-white/18 px-2.5 py-1 text-[11px] font-semibold text-white ring-1 ring-white/25">
-                          Default overview
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="flex flex-1 flex-col p-5">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-teal">{a.category}</p>
-                    <h2
-                      className="mt-2 text-xl font-semibold tracking-tight text-teal-deep group-hover:text-teal md:text-[1.35rem]"
-                      style={{ fontFamily: "var(--font-display)" }}
-                    >
-                      {a.title}
-                    </h2>
-                    {overview ? (
-                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-text/80">{overview}</p>
-                    ) : (
-                      <p className="mt-2 text-sm italic text-slate-text/80">Open for full guidance.</p>
-                    )}
-                    {previewSigns.length > 0 ? (
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {previewSigns.map((sign) => (
-                          <span
-                            key={sign}
-                            className="rounded-full bg-teal/[0.08] px-2.5 py-1 text-[11px] font-medium text-teal-deep ring-1 ring-teal/15"
-                          >
-                            {sign}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                    {topRedFlag ? (
-                      <p className="mt-3 line-clamp-2 rounded-lg border border-red-200/60 bg-red-50/70 px-3 py-2 text-xs font-medium text-red-900">
-                        Red flag: {topRedFlag}
-                      </p>
-                    ) : a.warnings ? (
-                      <p className="mt-3 line-clamp-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
-                        {a.warnings}
-                      </p>
-                    ) : null}
-                    <span className="mt-4 inline-flex items-center text-sm font-bold text-teal transition group-hover:gap-1">
-                      Read overview <span aria-hidden>→</span>
-                    </span>
-                  </div>
-                </Link>
-              </article>
-            );
-          })}
+          {sortedItems.map((article, index) => (
+            <ConditionLibraryCard key={article.slug} article={article} index={index} />
+          ))}
         </div>
 
         {!loading && sortedItems.length === 0 ? (

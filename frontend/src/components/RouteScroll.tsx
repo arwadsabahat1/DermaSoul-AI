@@ -12,6 +12,8 @@ function pageTitle(path: string) {
   const titles: Record<string, string> = {
     "/": "Skin insights and care",
     "/about": "About",
+    "/privacy": "Privacy policy",
+    "/terms": "Terms & conditions",
     "/conditions": "Skin library",
     "/login": "Sign in",
     "/register": "Create an account",

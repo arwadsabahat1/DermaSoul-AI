@@ -9,7 +9,7 @@ export function securityHeaders(apiUrl = "", development = false) {
     "font-src 'self'",
     "img-src 'self' blob: data: https:",
     `connect-src 'self' https://accounts.google.com/gsi/ https://accounts.google.com/o/fedcm/ ${apiOrigin}${development ? " ws: wss:" : ""}`.trim(),
-    "frame-src 'self' https://accounts.google.com/gsi/ https://accounts.google.com/o/fedcm/",
+    "frame-src 'self' https://accounts.google.com/gsi/ https://accounts.google.com/o/fedcm/ https://www.google.com/maps https://www.google.com/maps/",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

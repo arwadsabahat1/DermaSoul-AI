@@ -54,6 +54,7 @@ tests/security/results/
 
 # Local tooling, credentials, generated reports and personal working notes
 /.tools/
+/outputs/clinics-20261215/
 /.aws/
 /.codex/
 /.agents/

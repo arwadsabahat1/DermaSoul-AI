@@ -37,9 +37,9 @@ function WorkspaceAssistant({ isAdmin, isDoctor }: { isAdmin: boolean; isDoctor:
   const trigger = useRef<HTMLButtonElement>(null);
   return <>
     <button ref={trigger} type="button" className="ds-assistant-launcher"
-      aria-label="Open care assistant" aria-haspopup="dialog" aria-expanded={open}
+      aria-label="Open care assistant" title="Open care assistant" aria-haspopup="dialog" aria-expanded={open}
       onClick={() => { setActivated(true); setOpen(true); }}>
-      <AssistantOrb /><span className="ds-assistant-launcher-label">Care assistant</span>
+      <AssistantOrb />
     </button>
     {activated ? <AssistantBoundary open={open} onClose={() => { setOpen(false); trigger.current?.focus(); }}><Suspense fallback={open ? <span className="ds-assistant-loading" role="status">Opening assistant…</span> : null}>
       <AssistantPanel open={open} onClose={() => setOpen(false)} returnFocus={trigger} audience={{ isAdmin, isDoctor }} />

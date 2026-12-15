@@ -199,7 +199,7 @@ export function AboutPage() {
               deployment, so avoid including details that are not needed for an educational assessment.
             </p>
             <p className="mt-3 text-xs leading-relaxed text-slate-text/80">
-              This project page is not a substitute for a deployment-specific privacy notice.
+              Read our <Link to="/privacy" className="font-semibold underline underline-offset-4">Privacy policy</Link> for data handling, cookies and deletion information.
             </p>
           </article>
         </div>
