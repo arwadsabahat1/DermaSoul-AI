@@ -704,6 +704,7 @@ test("visual enhancements preserve form drafts across resizing and motion prefer
   const selected = page
     .getByRole("navigation", { name: "Quick navigation" })
     .getByRole("link", { name: "Profile", exact: true });
+  await expect(selected).toHaveAttribute("href", "/app/profile");
   const colors = await selected.evaluate((element) => {
     const probe = document.createElement("span");
     probe.style.color = "HighlightText";

@@ -12,10 +12,10 @@ test.beforeEach(async ({ page }) => {
 test("public directory filters both cities, paginates and handles empty/hostile search as text", async ({ page }) => {
   await page.goto("/clinics");
   await expect(page.getByRole("heading", { name: "Care, closer to home." })).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("60 clinics");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("60 clinics");
   await expect(page.locator(".ds-clinic-card")).toHaveCount(9);
   await page.getByRole("combobox", { name: "City", exact: true }).selectOption("Rawalpindi");
-  await expect(page.getByRole("status")).toContainText("30 clinics in Rawalpindi");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("30 clinics in Rawalpindi");
   await expect(page.locator(".ds-clinic-city-badge").filter({ hasText: "Islamabad" })).toHaveCount(0);
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("Page 2 of 4")).toBeVisible();
@@ -23,15 +23,15 @@ test("public directory filters both cities, paginates and handles empty/hostile 
   await expect(page.getByRole("heading", { name: "No clinics match those filters" })).toBeVisible();
   await expect(page.locator('img[src="x"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Reset filters", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("60 clinics");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("60 clinics");
   await page.getByRole("searchbox", { name: "Search clinics" }).fill("Taskeen");
-  await expect(page.getByRole("status")).toContainText("1 clinic");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("1 clinic");
 });
 
 test("cards open from their image or title while map and comparison controls remain independent", async ({ page }) => {
   await page.goto("/clinics?category=obsolete");
   await expect(page.getByRole("combobox", { name: "Focus", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("60 clinics");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("60 clinics");
   await page.getByRole("searchbox", { name: "Search clinics" }).fill("Taskeen");
   expect(new URL(page.url()).searchParams.has("category")).toBe(false);
   const card = page.locator(".ds-clinic-card");

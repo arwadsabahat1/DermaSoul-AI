@@ -158,13 +158,10 @@ export function AppShell() {
         )}
       </NavLink>
     ));
+  // Directory additions must not shift the fixed mobile destinations.
   const mobileItems = [
-    navItems[0],
-    navItems[1],
-    navItems[2],
-    navItems[3],
-    navItems[9],
-  ];
+    "/app/dashboard", "/app/analyze", "/app/consultations", "/app/reviews", "/app/profile",
+  ].map((to) => navItems.find((item) => item.to === to)!);
 
   return (
     <div className="ds-app">
