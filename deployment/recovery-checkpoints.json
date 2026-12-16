@@ -23,8 +23,8 @@
     },
     {
       "path": "backend/app/ml/ml_models/skin_type_model.pth",
-      "size_bytes": 26504215,
-      "sha256": "58630c92b09c1db58753137062d621f5115a8e70075be7086e6e10af73cf3ffb"
+      "size_bytes": 26474067,
+      "sha256": "2ee01bf5ff8cd57fc152c0b87304112cdcc3e8a27ec153402987744bf71a2296"
     }
   ],
   "compatibility": {
@@ -45,5 +45,6 @@
   ],
   "automatic_database_restore": false,
   "host_rollback_verified": false,
-  "limits": "Git checkpoints preserve source and tracked models, not live medical records, uploads, production secrets or a full deployed environment. Database restoration is a separate, explicitly reviewed recovery operation into a new empty database."
+  "limits": "Git checkpoints preserve source and tracked models, not live medical records, uploads, production secrets or a full deployed environment. Database restoration is a separate, explicitly reviewed recovery operation into a new empty database.",
+  "model_artifacts_scope": "Fingerprints of the current repository model files, including the previously approved B1 replacement; historical source checkpoint tags above do not assert the same model identity."
 }

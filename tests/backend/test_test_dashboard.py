@@ -219,10 +219,22 @@ class DashboardRunnerTests(unittest.TestCase):
                               '    def test_chosen(self): pass\n'
                               '    def test_other(self): self.fail("Unselected case ran")\n', encoding='utf-8')
             selection = {'kind': 'case', 'path': source.name, 'target': 'SelectionFixture.test_chosen'}
-            with mock.patch.object(suite_runner, 'configure'), mock.patch.dict(suite_runner.GROUPS, {'dashboard': folder}), mock.patch.object(sys, 'path', list(sys.path)):
+            with mock.patch.object(suite_runner, 'configure'), mock.patch.dict(suite_runner.GROUPS, {'dashboard': folder}), mock.patch.object(sys, 'path', list(sys.path)), mock.patch.dict(sys.modules, {'torch': object()}):
                 code = suite_runner.unit_group('dashboard', folder, selection)
             self.assertEqual(code, 0)
             self.assertEqual(json.loads((folder/'dashboard-summary.json').read_text())['tests'], 1)
+
+    def test_discovery_still_rejects_a_new_model_runtime_import(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            module = 'torch.dashboard_discovery_probe'
+            def discovery(*args, **kwargs):
+                sys.modules[module] = object()
+                return unittest.TestSuite()
+            with mock.patch.object(suite_runner, 'configure'), mock.patch.dict(suite_runner.GROUPS, {'dashboard': folder}), mock.patch.object(sys, 'path', list(sys.path)), mock.patch.dict(sys.modules), mock.patch.object(unittest.TestLoader, 'discover', side_effect=discovery):
+                sys.modules.pop(module, None)
+                with self.assertRaisesRegex(RuntimeError, 'Unexpected model-runtime import'):
+                    suite_runner.unit_group('dashboard', folder)
 
     def test_known_credentials_are_removed_from_logs(self):
         with tempfile.TemporaryDirectory() as temporary:

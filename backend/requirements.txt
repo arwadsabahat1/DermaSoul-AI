@@ -11,7 +11,7 @@ cryptography==50.0.0
 dnspython==2.9.2
 email-validator==2.3.0
 fastapi==0.136.1
-filelock==4.2.1
+filelock==4.3.0
 fsspec==2026.6.0
 greenlet==3.4.0
 h11==0.16.0

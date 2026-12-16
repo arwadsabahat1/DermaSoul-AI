@@ -56,6 +56,7 @@ def unit_group(group, run_dir, selection=None):
     sys.path.insert(0, str(folder))
     pattern = 'test_test_dashboard.py' if group == 'dashboard' else 'test_*.py'
     loader = unittest.TestLoader()
+    runtime_before = {name for name in sys.modules if name == 'torch' or name.startswith('torch.')}
     if selection and selection['kind'] == 'case':
         source = ROOT/selection['path']
         suite = loader.loadTestsFromName(source.stem+'.'+selection['target'])
@@ -65,7 +66,8 @@ def unit_group(group, run_dir, selection=None):
         if selection:
             pattern = Path(selection['path']).name
         suite = loader.discover(str(folder), pattern=pattern)
-    if 'torch' in sys.modules:
+    runtime_after = {name for name in sys.modules if name == 'torch' or name.startswith('torch.')}
+    if runtime_after - runtime_before:
         raise RuntimeError('Unexpected model-runtime import during discovery; model inference is outside this suite.')
     marker = run_dir/'stop.requested'
     planned = suite.countTestCases()
